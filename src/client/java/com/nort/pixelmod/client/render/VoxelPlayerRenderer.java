@@ -7,7 +7,6 @@ import com.nort.pixelmod.core.PixelAttachments;
 import com.nort.pixelmod.core.PixelForm;
 import com.nort.pixelmod.core.PlayerPixels;
 import net.minecraft.client.model.Model;
-import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.entity.model.PlayerEntityModel;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.command.RenderCommandQueue;
@@ -103,10 +102,5 @@ public final class VoxelPlayerRenderer {
             return 0.0F;
         }
         return Math.min(1.0F, burst / 16.0F) * Math.min(1.4F, pixels.getBurstStrength());
-    }
-
-    /** Root part of the posed body, for debugging tools. */
-    public static ModelPart bodyRoot(PlayerEntityRenderState state) {
-        return VoxelModelCache.posedRoot(state);
     }
 }

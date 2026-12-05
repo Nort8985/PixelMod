@@ -1,7 +1,6 @@
 package com.nort.pixelmod.client.render.voxel;
 
 import net.minecraft.client.model.ModelPart;
-import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.command.RenderCommandQueue;
 import net.minecraft.client.util.math.MatrixStack;
@@ -210,10 +209,5 @@ public final class VoxelRenderer {
         }
         a = a * alphaByte / 255;
         return (a << 24) | (color & 0xFFFFFF);
-    }
-
-    /** Render layer of a voxel pass (helper for other form renderers). */
-    public static RenderLayer layerOf(VoxelModel model, int pass) {
-        return pass >= 0 && pass < model.passes().size() ? model.passes().get(pass).layer() : null;
     }
 }
