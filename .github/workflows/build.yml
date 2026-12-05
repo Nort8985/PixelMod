@@ -60,3 +60,15 @@ jobs:
             build/libs/PixelMod-*.jar
             !build/libs/*-sources.jar
           if-no-files-found: error
+
+      - name: Publish jar to GitHub Release
+        if: github.ref == 'refs/heads/arena/01d98aac-pixelmod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          JAR=$(ls build/libs/PixelMod-*.jar | grep -v sources | head -1)
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 "$JAR" --clobber
+          else
+            gh release create v1.0.0 "$JAR" --title "PixelMod 1.0.0 for Minecraft 1.21.11 (Fabric)" --notes "PixelMod 1.0.0: player-to-block transformation with skin cube disintegration, fall disintegration, server-authoritative multiplayer sync and a config screen (/pixelmod config). Requires Minecraft 1.21.11, Fabric Loader >= 0.18 and Fabric API 0.141.6+1.21.11. Install the same JAR on the server for multiplayer sync."
+          fi
