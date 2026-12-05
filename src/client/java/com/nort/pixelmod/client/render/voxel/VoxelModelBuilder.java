@@ -9,7 +9,6 @@ import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.Identifier;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -253,7 +252,4 @@ public final class VoxelModelBuilder {
         long iz = ((key >> 26) & 0x1FFF) + dz;
         return (ix & 0x1FFF) | ((iy & 0x1FFF) << 13) | ((iz & 0x1FFF) << 26);
     }
-
-    /** Reused scratch vector for the renderer's matrix transforms. */
-    static final Vector3f SCRATCH = new Vector3f();
 }
