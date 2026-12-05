@@ -42,7 +42,7 @@ public final class BlockTransformationFeature implements Feature {
 	@Override
 	public void onInitialize() {
 		ServerPlayNetworking.registerGlobalReceiver(
-			new net.minecraft.network.packet.CustomPayload.Type<>(Payloads.ToggleRequest.ID),
+			Payloads.ToggleRequest.TYPE,
 			(payload, context) -> toggle(context.player(), payload)
 		);
 
@@ -136,7 +136,7 @@ public final class BlockTransformationFeature implements Feature {
 	}
 
 	private void send(ServerPlayerEntity player, Payloads.TransformState packet) {
-		if (ServerPlayNetworking.canSend(player, new net.minecraft.network.packet.CustomPayload.Type<>(Payloads.TransformState.ID))) {
+		if (ServerPlayNetworking.canSend(player, Payloads.TransformState.TYPE)) {
 			ServerPlayNetworking.send(player, packet);
 		}
 	}

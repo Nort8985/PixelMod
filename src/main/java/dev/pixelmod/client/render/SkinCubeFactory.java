@@ -127,7 +127,7 @@ public final class SkinCubeFactory {
 
 		Vector3f boxMin = new Vector3f(part.minX(), part.minY(), part.minZ());
 		Vector3f boxMax = new Vector3f(part.maxX(), part.maxY(), part.maxZ());
-		Vector3f boxCenter = boxMin.clone().add(boxMax).multiply(0.5F);
+		Vector3f boxCenter = new Vector3f(boxMin).add(boxMax).mul(0.5F);
 
 		for (FaceDef face : faces) {
 			int dimU = (int) Math.round(Math.abs(
@@ -145,19 +145,20 @@ public final class SkinCubeFactory {
 			float cellV = dimV / (float) rows;
 			float cubePx = Math.min(cellU, cellV);
 
-			Vector3f faceCenter = boxCenter.clone().addScaled(face.normal(),
+			Vector3f faceCenter = new Vector3f(boxCenter).fma(
 				(face.normal().x() != 0 ? (boxMax.x() - boxMin.x()) :
-					face.normal().y() != 0 ? (boxMax.y() - boxMin.y()) : (boxMax.z() - boxMin.z())) * 0.5F);
+					face.normal().y() != 0 ? (boxMax.y() - boxMin.y()) : (boxMax.z() - boxMin.z())) * 0.5F,
+				face.normal());
 
 			for (int a = 0; a < cols; a++) {
 				for (int b = 0; b < rows; b++) {
-					Vector3f centerPx = faceCenter.clone()
-						.addScaled(face.uAxis(), (a + 0.5F) * cellU - dimU * 0.5F)
-						.addScaled(face.vAxis(), (b + 0.5F) * cellV - dimV * 0.5F)
-						.addScaled(face.normal(), -cubePx * 0.5F);
+					Vector3f centerPx = new Vector3f(faceCenter)
+						.fma((a + 0.5F) * cellU - dimU * 0.5F, face.uAxis())
+						.fma((b + 0.5F) * cellV - dimV * 0.5F, face.vAxis())
+						.fma(-cubePx * 0.5F, face.normal());
 
 					CubeFragment cube = new CubeFragment();
-					cube.skinPos.set(centerPx).multiply(PX_TO_METER);
+					cube.skinPos.set(centerPx).mul(PX_TO_METER);
 					cube.skinSize = cubePx * PX_TO_METER;
 					cube.stagger = random.nextFloat();
 					int axis = random.nextInt(3);
@@ -170,7 +171,7 @@ public final class SkinCubeFactory {
 						outward.set(random.nextFloat() - 0.5F, 0.3F, random.nextFloat() - 0.5F);
 					}
 					outward.normalize();
-					cube.explodeDir.copy(outward);
+					cube.explodeDir.set(outward);
 					cube.explodeDistance = 0.12F + random.nextFloat() * 0.30F;
 
 					// Texture rect of this cell (pixels -> 0..1), then per-face UVs.

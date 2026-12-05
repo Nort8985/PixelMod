@@ -104,8 +104,8 @@ public final class CubeAnimation {
 			CubeFragment cube = this.field.cubes[i];
 			boolean fromBlock = this.blockState != null;
 			Vector3f home = fromBlock ? cube.blockPos : cube.skinPos;
-			this.fallPos[i].copy(home);
-			this.fallReturnFrom[i].copy(home);
+			this.fallPos[i].set(home);
+			this.fallReturnFrom[i].set(home);
 			this.displaced[i] = random.nextFloat() < displacedFraction;
 			if (this.displaced[i]) {
 				Vector3f dir = new Vector3f(
@@ -114,7 +114,7 @@ public final class CubeAnimation {
 					random.nextFloat() - 0.5F
 				).normalize();
 				float speed = (0.6F + random.nextFloat() * 2.2F) * (0.35F + intensity);
-				this.fallVel[i].copy(dir).multiply(speed);
+				this.fallVel[i].set(dir).mul(speed);
 				this.fallAngVel[i] = (random.nextFloat() - 0.5F) * 2.0F * (2.0F + intensity * 6.0F);
 				this.fallAngle[i] = 0.0F;
 			}
@@ -167,9 +167,9 @@ public final class CubeAnimation {
 				continue;
 			}
 			if (elapsed < this.fallExplode) {
-				this.fallVel[i].multiply(damping);
+				this.fallVel[i].mul(damping);
 				this.fallVel[i].y -= 1.6F * dt; // gentle visual gravity
-				this.fallPos[i].addScaled(this.fallVel[i], dt);
+				this.fallPos[i].fma(dt, this.fallVel[i]);
 				if (this.fallPos[i].y < 0.03F) {
 					this.fallPos[i].y = 0.03F;
 					this.fallVel[i].y = Math.abs(this.fallVel[i].y) * 0.25F;
@@ -178,8 +178,8 @@ public final class CubeAnimation {
 			} else if (elapsed < this.fallExplode + this.fallHold) {
 				if (this.fallReturnFrom[i].distanceSquared(this.fallPos[i]) > 0.0F
 					&& this.fallVel[i].lengthSquared() > 0.0001F) {
-					this.fallVel[i].multiply(damping);
-					this.fallPos[i].addScaled(this.fallVel[i], dt);
+					this.fallVel[i].mul(damping);
+					this.fallPos[i].fma(dt, this.fallVel[i]);
 				}
 			}
 		}
@@ -212,15 +212,15 @@ public final class CubeAnimation {
 		float explodeEnd = 0.32F;
 
 		// Stage 1+2: explode outward, then gather into the target arrangement.
-		Vector3f explodePoint = new Vector3f(from).addScaled(cube.explodeDir, cube.explodeDistance);
+		Vector3f explodePoint = new Vector3f(from).fma(cube.explodeDistance, cube.explodeDir);
 		if (t < gatherStart) {
 			float p = Easing.easeOutCubic(t / explodeEnd);
-			outPos.copy(from).lerp(explodePoint, p);
+			outPos.set(from).lerp(explodePoint, p);
 		} else {
 			float startP = Easing.easeOutCubic(Math.min(1.0F, gatherStart / explodeEnd));
 			Vector3f startPoint = new Vector3f(from).lerp(explodePoint, startP);
 			float p = Easing.easeInOutCubic((t - gatherStart) / (gatherEnd - gatherStart));
-			outPos.copy(startPoint).lerp(to, p);
+			outPos.set(startPoint).lerp(to, p);
 		}
 
 		// Rotation: spin up while exploding, settle axis-aligned (multiples of 90°) when gathered.
@@ -245,18 +245,18 @@ public final class CubeAnimation {
 		outBlockMix[0] = fromBlock ? 1.0F : 0.0F;
 
 		if (!this.displaced[index]) {
-			outPos.copy(home);
+			outPos.set(home);
 			return;
 		}
 
 		float elapsed = this.lastUpdateSeconds;
 		float returnStart = this.fallExplode + this.fallHold;
 		if (elapsed <= returnStart) {
-			outPos.copy(this.fallPos[index]);
+			outPos.set(this.fallPos[index]);
 			outQuat.rotateAxis(this.fallAngle[index], cube.spinAxis.x(), cube.spinAxis.y(), cube.spinAxis.z());
 		} else {
 			float q = Easing.easeInOutCubic((elapsed - returnStart) / this.fallReturn);
-			outPos.copy(this.fallReturnFrom[index]).lerp(home, q);
+			outPos.set(this.fallReturnFrom[index]).lerp(home, q);
 			// Ease the spin back to the nearest axis-aligned orientation.
 			float quarter = (float) (Math.PI / 2.0);
 			float target = Math.round(this.fallAngle[index] / quarter) * quarter;
@@ -277,7 +277,7 @@ public final class CubeAnimation {
 		if (elapsed >= this.fallExplode && elapsed < this.fallExplode + this.fallHold) {
 			for (int i = 0; i < this.field.cubes.length; i++) {
 				if (this.displaced[i]) {
-					this.fallReturnFrom[i].copy(this.fallPos[i]);
+					this.fallReturnFrom[i].set(this.fallPos[i]);
 				}
 			}
 		}

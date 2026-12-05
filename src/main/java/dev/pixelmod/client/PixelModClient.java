@@ -36,11 +36,11 @@ public final class PixelModClient implements ClientModInitializer {
 		);
 
 		ClientPlayNetworking.registerGlobalReceiver(
-			new CustomPayload.Type<>(Payloads.TransformState.ID),
+			Payloads.TransformState.TYPE,
 			(payload, context) -> ClientVisualManager.INSTANCE.onTransformState(payload)
 		);
 		ClientPlayNetworking.registerGlobalReceiver(
-			new CustomPayload.Type<>(Payloads.FallDisintegrate.ID),
+			Payloads.FallDisintegrate.TYPE,
 			(payload, context) -> ClientVisualManager.INSTANCE.onFallDisintegrate(payload)
 		);
 

@@ -151,7 +151,7 @@ public final class ClientVisualManager {
 			return;
 		}
 		PixelModConfig config = PixelMod.config;
-		if (ClientPlayNetworking.canSend(new CustomPayload.Type<>(Payloads.ToggleRequest.ID))) {
+		if (ClientPlayNetworking.canSend(Payloads.ToggleRequest.TYPE)) {
 			ClientPlayNetworking.send(new Payloads.ToggleRequest(config.transformDurationMs, config.untransformDurationMs));
 		} else {
 			localToggle(client);
@@ -202,7 +202,7 @@ public final class ClientVisualManager {
 			finalizeAnimations(visual, player);
 
 			// Teleport / dimension jump cancels a running fall scatter.
-			Vec3d pos = player.getPos();
+			Vec3d pos = player.getLerpedPos(1.0F);
 			if (visual.fallAnim != null && visual.lastEntityPos != null && pos.squaredDistanceTo(visual.lastEntityPos) > 100.0) {
 				visual.fallAnim = null;
 			}
@@ -377,7 +377,7 @@ public final class ClientVisualManager {
 			double angle = (i / 26.0) * Math.PI * 2.0;
 			double y = 0.15 + (i % 5) * 0.22;
 			client.world.addParticle(
-				ParticleTypes.END_ROD,
+				ParticleTypes.END_ROD, false, false,
 				pos.x + Math.cos(angle) * 0.55, pos.y + y, pos.z + Math.sin(angle) * 0.55,
 				Math.cos(angle) * 0.35, 0.45, Math.sin(angle) * 0.35
 			);

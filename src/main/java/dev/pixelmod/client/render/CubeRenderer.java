@@ -42,6 +42,8 @@ public final class CubeRenderer {
 	private static final int[] CORNER_V = {-1, -1, 1, 1};
 
 	private final Vector3f scratchPos = new Vector3f();
+	private final Vector3f scratchVertex = new Vector3f();
+	private final Vector3f scratchNormal = new Vector3f();
 	private final Quaternionf scratchQuat = new Quaternionf();
 	private final float[] scratchSize = new float[1];
 	private final float[] scratchMix = new float[1];
@@ -134,12 +136,15 @@ public final class CubeRenderer {
 		matrices.multiply(this.scratchQuat);
 		matrices.scale(size, size, size);
 
+		MatrixStack.Entry entry = matrices.peek();
+		org.joml.Matrix4f posMatrix = entry.getPositionMatrix();
 		int argb = (alpha << 24) | 0x00FFFFFF;
 		float half = 0.5F;
 		for (int face = 0; face < 6; face++) {
 			Vector3f normal = FACE_AXES[face][0];
 			Vector3f uAxis = FACE_AXES[face][1];
 			Vector3f vAxis = FACE_AXES[face][2];
+			entry.transformNormal(normal, this.scratchNormal);
 			float[] uv = uvs[face];
 			for (int corner = 0; corner < 4; corner++) {
 				float su = CORNER_U[corner];
@@ -147,17 +152,17 @@ public final class CubeRenderer {
 				float x = (normal.x() + uAxis.x() * su + vAxis.x() * sv) * half;
 				float y = (normal.y() + uAxis.y() * su + vAxis.y() * sv) * half;
 				float z = (normal.z() + uAxis.z() * su + vAxis.z() * sv) * half;
+				posMatrix.transformPosition(x, y, z, this.scratchVertex);
 				float u = su < 0 ? uv[0] : uv[2];
 				float v = sv > 0 ? uv[1] : uv[3];
-				consumer.vertex(matrices.peek(), x, y, z)
-					.color(argb)
-					.texture(u, v)
-					.overlay(OverlayTexture.DEFAULT_UV)
-					.light(light)
-					.normal(matrices.peek(), normal.x(), normal.y(), normal.z())
-					.next();
+				consumer.vertex(
+					this.scratchVertex.x(), this.scratchVertex.y(), this.scratchVertex.z(),
+					argb, u, v, OverlayTexture.DEFAULT_UV, light,
+					this.scratchNormal.x(), this.scratchNormal.y(), this.scratchNormal.z()
+				);
 			}
 		}
 		matrices.pop();
 	}
+
 }

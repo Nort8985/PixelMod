@@ -4,7 +4,7 @@ import dev.pixelmod.PixelMod;
 import dev.pixelmod.config.PixelModConfig;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.option.ControlsScreen;
+import net.minecraft.client.gui.screen.option.KeybindsScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.SliderWidget;
 import net.minecraft.text.Text;
@@ -96,7 +96,7 @@ public final class PixelModConfigScreen extends Screen {
 
 		this.addDrawableChild(ButtonWidget.builder(Text.translatable("screen.pixelmod.keybinds"), button -> {
 			if (this.client != null) {
-				this.client.setScreen(new ControlsScreen(this));
+				this.client.setScreen(new KeybindsScreen(this, this.client.options));
 			}
 		}).dimensions(left, y, (ROW_WIDTH - 4) / 2, 20).build());
 
