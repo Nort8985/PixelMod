@@ -12,6 +12,7 @@
 	},
 	"license": "MIT",
 	"environment": "*",
+	"accessWidener": "pixelmod.accesswidener",
 	"entrypoints": {
 		"main": [ "com.nort.pixelmod.PixelMod" ],
 		"client": [ "com.nort.pixelmod.client.PixelModClient" ]
