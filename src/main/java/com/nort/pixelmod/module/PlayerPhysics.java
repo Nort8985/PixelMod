@@ -248,9 +248,9 @@ public final class PlayerPhysics {
             // fall through to the plain registry lookup
         }
         try {
-            return Registries.BLOCK.get(net.minecraft.util.Identifier.tryParse(tag.getString("Name").orElse("")))
-                    .map(block -> block.getDefaultState())
-                    .orElse(null);
+            net.minecraft.block.Block block = Registries.BLOCK.get(
+                    net.minecraft.util.Identifier.tryParse(tag.getString("Name").orElse("")));
+            return block == null ? null : block.getDefaultState();
         } catch (Throwable ignored) {
             return null;
         }
