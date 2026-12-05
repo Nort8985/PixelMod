@@ -8,6 +8,7 @@ import com.nort.pixelmod.core.PixelForm;
 import com.nort.pixelmod.core.PlayerPixels;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.ModelPart;
+import net.minecraft.client.render.entity.model.PlayerEntityModel;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.command.RenderCommandQueue;
 import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
@@ -29,10 +30,23 @@ public final class VoxelPlayerRenderer {
     private VoxelPlayerRenderer() {
     }
 
+    /** Render states whose voxel body was already emitted during this frame's submission pass. */
+    private static final java.util.Set<PlayerEntityRenderState> EMITTED =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    /** Starts a new frame of submissions. */
+    public static void beginFrame() {
+        EMITTED.clear();
+    }
+
     /**
      * Replaces a player's model submission with voxels.
      *
-     * @return true when the model was replaced and the vanilla submission must be cancelled
+     * <p>Vanilla submits the body and then the armour/trim features of the same render state, all
+     * with the same matrix stack. The body submission emits the whole voxel body (skin, armour and
+     * trim); the later ones are suppressed so nothing is drawn twice.</p>
+     *
+     * @return true when the vanilla submission must be cancelled
      */
     public static boolean replaceModel(RenderCommandQueue queue, Model<?> model, Object state,
                                        MatrixStack matrices, int light, int overlay,
@@ -44,10 +58,17 @@ public final class VoxelPlayerRenderer {
         if (pixels == null || pixels.getFormType() == PixelForm.HUMAN) {
             return false;
         }
-        // Only the skin body pass is replaced; armor/trim submissions of the same player are left
-        // to vanilla, whose armor geometry the voxel body already reproduces.
+        if (!(model instanceof PlayerEntityModel)) {
+            // Held item, cape, elytra, parrot: vanilla keeps drawing those.
+            return false;
+        }
+        if (!EMITTED.add(player)) {
+            // Armour / trim / feature submission of a player whose body is already voxelised.
+            return true;
+        }
         VoxelModel voxel = VoxelModelCache.get(player);
         if (voxel == null) {
+            EMITTED.remove(player);
             return false;
         }
         PixelForm form = pixels.getFormType();
