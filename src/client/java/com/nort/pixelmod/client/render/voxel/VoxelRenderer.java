@@ -3,7 +3,7 @@ package com.nort.pixelmod.client.render.voxel;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.command.OrderedRenderCommandQueue;
+import net.minecraft.client.render.command.RenderCommandQueue;
 import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -43,7 +43,7 @@ public final class VoxelRenderer {
      * @param light     packed light
      * @param overlay   packed overlay
      */
-    public static void submit(OrderedRenderCommandQueue queue, MatrixStack matrices, VoxelModel model,
+    public static void submit(RenderCommandQueue queue, MatrixStack matrices, VoxelModel model,
                               PartMatrices posed, float scale, float alpha, float explode,
                               int light, int overlay) {
         if (model.isEmpty() || alpha <= 0.002F || posed.isEmpty()) {

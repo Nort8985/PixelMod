@@ -117,7 +117,7 @@ public final class VoxelModelCache {
      * <p>One {@code setAngles} for the skin body and one per equipped armor model, so voxels of
      * every pass animate exactly like the vanilla model they were cut from.</p>
      */
-    public static void posed(PlayerEntityRenderState state, VoxelModel model) {
+    public static void posed(PlayerEntityRenderState state, VoxelModel voxel) {
         VoxelRenderer.PartMatrices posed = new VoxelRenderer.PartMatrices();
         MatrixStack stack = new MatrixStack();
 
@@ -126,7 +126,7 @@ public final class VoxelModelCache {
         posed.collect(body.getRootPart(), stack);
 
         for (int slot = 0; slot < 4; slot++) {
-            if (!isFamilyUsed(model, familyFor(slot))) {
+            if (!isFamilyUsed(voxel, familyFor(slot))) {
                 continue;
             }
             BipedEntityModel<PlayerEntityRenderState> armor = armorModel(slot);
@@ -136,8 +136,8 @@ public final class VoxelModelCache {
         lastPosed = posed;
     }
 
-    private static boolean isFamilyUsed(VoxelModel model, VoxelModel.Family family) {
-        for (VoxelModel.Group group : model.groups()) {
+    private static boolean isFamilyUsed(VoxelModel voxel, VoxelModel.Family family) {
+        for (VoxelModel.Group group : voxel.groups()) {
             if (group.family() == family) {
                 return true;
             }
@@ -150,10 +150,10 @@ public final class VoxelModelCache {
     private static BipedEntityModel<PlayerEntityRenderState> armorModel(int slot) {
         if (armorModels == null) {
             armorModels = new BipedEntityModel[]{
-                    new BipedEntityModel<>(armorRoot(0)),
-                    new BipedEntityModel<>(armorRoot(1)),
-                    new BipedEntityModel<>(armorRoot(2)),
-                    new BipedEntityModel<>(armorRoot(3))
+                    new BipedEntityModel<PlayerEntityRenderState>(armorRoot(0)),
+                    new BipedEntityModel<PlayerEntityRenderState>(armorRoot(1)),
+                    new BipedEntityModel<PlayerEntityRenderState>(armorRoot(2)),
+                    new BipedEntityModel<PlayerEntityRenderState>(armorRoot(3))
             };
         }
         return (BipedEntityModel<PlayerEntityRenderState>) armorModels[slot];
@@ -161,7 +161,7 @@ public final class VoxelModelCache {
 
     /** Slim arms from the render state's skin model. */
     public static boolean isSlim(PlayerEntityRenderState state) {
-        return state.skinTextures.model() == net.minecraft.client.util.SkinTextures.Model.SLIM;
+        return state.skinTextures.model() == net.minecraft.entity.player.SkinTextures.Model.SLIM;
     }
 
     /** Model family of a slot's armor geometry. */
