@@ -37,11 +37,25 @@ public record VoxelModel(List<Group> groups, List<Pass> passes, int total, float
      * @param voxels voxels in the part's local space
      * @param cull   sorted quantised centre keys, for face culling inside the group
      */
-    public record Group(ModelPart part, int pass, List<VoxelSample> voxels, long[] cull) {
+    public record Group(ModelPart part, int pass, Family family, List<VoxelSample> voxels, long[] cull) {
 
         public boolean occupied(long key) {
             return cull.length > 0 && Arrays.binarySearch(cull, key) >= 0;
         }
+    }
+
+    /**
+     * Which animated model a group follows: the player skin body, or one of the four armor models.
+     *
+     * <p>Armor is voxelised from the separate player-equipment models (their cuboids are larger
+     * than the skin's), so those groups must follow the armour model's pose, not the body's.</p>
+     */
+    public enum Family {
+        BODY,
+        ARMOR_HEAD,
+        ARMOR_CHEST,
+        ARMOR_LEGS,
+        ARMOR_FEET
     }
 
     /**

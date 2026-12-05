@@ -51,7 +51,8 @@ public final class VoxelModelBuilder {
      * @param out    receives one group per part that produced voxels
      * @return voxels appended
      */
-    public static int collectPartPass(ModelPart root, int pass, TextureSource source, int budget,
+    public static int collectPartPass(ModelPart root, int pass, VoxelModel.Family family,
+                                      TextureSource source, int budget,
                                       List<VoxelModel.Group> out) {
         int[] made = {0};
         MatrixStack matrices = new MatrixStack();
@@ -66,7 +67,7 @@ public final class VoxelModelBuilder {
                 return;
             }
             made[0] += voxels.size();
-            out.add(new VoxelModel.Group(part, pass, List.copyOf(voxels), cullIndex(voxels)));
+            out.add(new VoxelModel.Group(part, pass, family, List.copyOf(voxels), cullIndex(voxels)));
         });
         return made[0];
     }

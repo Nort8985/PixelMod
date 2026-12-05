@@ -44,15 +44,11 @@ public final class VoxelRenderer {
      * @param overlay   packed overlay
      */
     public static void submit(OrderedRenderCommandQueue queue, MatrixStack matrices, VoxelModel model,
-                              ModelPart root, float scale, float alpha, float explode,
+                              PartMatrices posed, float scale, float alpha, float explode,
                               int light, int overlay) {
-        if (model.isEmpty() || alpha <= 0.002F || root == null) {
+        if (model.isEmpty() || alpha <= 0.002F || posed.isEmpty()) {
             return;
         }
-        // Collect the live matrix of every animated part once per frame.
-        PartMatrices posed = new PartMatrices();
-        MatrixStack stack = new MatrixStack();
-        collectMatrices(root, stack, posed);
 
         for (int pass = 0; pass < model.passes().size(); pass++) {
             VoxelModel.Pass layer = model.passes().get(pass);
@@ -81,30 +77,41 @@ public final class VoxelRenderer {
         return out;
     }
 
-    /** Maps a posed model part to its world-space matrix. */
-    private static final class PartMatrices {
+    /**
+     * Maps every model part of every animated model of a player (the skin body and the four armor
+     * models) to the matrix that places its local voxel space in world space.
+     */
+    public static final class PartMatrices {
         private final java.util.Map<ModelPart, Matrix4f> matrices = new java.util.IdentityHashMap<>();
 
-        void put(ModelPart part, Matrix4f matrix) {
-            matrices.put(part, matrix);
+        public boolean isEmpty() {
+            return matrices.isEmpty();
         }
 
         Matrix4f get(ModelPart part) {
             return matrices.get(part);
         }
-    }
 
-    private static void collectMatrices(ModelPart part, MatrixStack stack, PartMatrices out) {
-        if (!part.visible) {
-            return;
+        /** Records the live matrix of {@code root} and all of its visible descendants. */
+        public void collect(ModelPart root, MatrixStack stack) {
+            if (root == null) {
+                return;
+            }
+            collectMatrices(root, stack, this);
         }
-        stack.push();
-        part.applyTransform(stack);
-        out.put(part, new Matrix4f(stack.peek().getPositionMatrix()));
-        for (ModelPart child : part.children.values()) {
-            collectMatrices(child, stack, out);
+
+        private static void collectMatrices(ModelPart part, MatrixStack stack, PartMatrices out) {
+            if (!part.visible) {
+                return;
+            }
+            stack.push();
+            part.applyTransform(stack);
+            out.matrices.put(part, new Matrix4f(stack.peek().getPositionMatrix()));
+            for (ModelPart child : part.children.values()) {
+                collectMatrices(child, stack, out);
+            }
+            stack.pop();
         }
-        stack.pop();
     }
 
     private static void emit(MatrixStack.Entry entry, VertexConsumer buffer, List<VoxelModel.Group> groups,

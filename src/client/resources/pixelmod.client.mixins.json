@@ -3,8 +3,7 @@
 	"package": "com.nort.pixelmod.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
-		"PlayerRendererVoxelMixin",
-		"RenderCommandQueueMixin",
+		"BatchingRenderCommandQueueMixin",
 		"EntityRenderManagerMixin",
 		"InteractionManagerMixin"
 	],
