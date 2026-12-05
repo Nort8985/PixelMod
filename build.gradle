@@ -17,6 +17,8 @@ repositories {
 loom {
 	splitEnvironmentSourceSets()
 
+	accessWidenerPath = file("src/client/resources/pixelmod.accesswidener")
+
 	mods {
 		"pixelmod" {
 			sourceSet sourceSets.main
@@ -24,7 +26,6 @@ loom {
 		}
 	}
 
-	accessWidenerPath = file("src/main/resources/pixelmod.accesswidener")
 }
 
 dependencies {

@@ -30,8 +30,8 @@ jobs:
           status=$?
           if [ $status -ne 0 ]; then
             echo "::error::Gradle build failed (exit $status)"
-            # Emit every compiler error with 4 lines of context as a check annotation.
-            awk '/\.java:[0-9]+: (error|warning): /{c=5} c>0{print; c--}' build.log | head -300 | while IFS= read -r line; do
+            # Emit every compiler error as one annotation: "file:line: error: msg || source line || caret".
+            awk '/\.java:[0-9]+: error: /{ if (buf != "") print buf; buf = $0; n = 1; next } { if (n > 0 && n < 3) { sub(/^[ \t]+/, ""); buf = buf "  ||  " $0; n++; if (n == 3) { print buf; buf = ""; n = 0 } } } END { if (buf != "") print buf }' build.log | head -250 | while IFS= read -r line; do
               safe=$(printf '%s' "$line" | cut -c1-900)
               safe=${safe//'%'/'%25'}
               safe=${safe//$'\r'/}

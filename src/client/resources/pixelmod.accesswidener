@@ -1,0 +1,7 @@
+accessWidener	v2	named
+
+# Read-only access to already-uploaded texture images (voxelizer input)
+accessible	method	net/minecraft/client/texture/NativeImageBackedTexture	getImage	()Lcom/mojang/blaze3d/platform/NativeImage;
+
+# The voxelizer needs the cuboid list of a model part
+accessible	field	net/minecraft/client/model/ModelPart	cuboids	Ljava/util/List;

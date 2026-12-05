@@ -26,10 +26,9 @@ public enum PixelForm {
     /** Copy of a mob. */
     MOB;
 
-    public static final PacketCodec<ByteBuf, PixelForm> STREAM_CODEC = PacketCodecs.VAR_INT.xmap(
-            ordinal -> values()[Math.max(0, Math.min(values().length - 1, ordinal))],
-            PixelForm::ordinal
-    );
+    public static final PacketCodec<ByteBuf, PixelForm> STREAM_CODEC =
+            PacketCodecs.VAR_INT.xmap(ordinal -> values()[Math.max(0, Math.min(values().length - 1, ordinal))],
+                    PixelForm::ordinal);
 
     public boolean isAbilityActive() {
         return this != HUMAN;

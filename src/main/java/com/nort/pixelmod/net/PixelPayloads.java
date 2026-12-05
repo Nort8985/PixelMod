@@ -17,24 +17,24 @@ public final class PixelPayloads {
 
     /** Client -> server: a key action was pressed. */
     public record ActionPayload(int actionId) implements CustomPayload {
-        public static final CustomPayload.Type<ActionPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "action"));
+        public static final CustomPayload.Type<PacketByteBuf, ActionPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "action"));
         public static final PacketCodec<PacketByteBuf, ActionPayload> CODEC =
                 PacketCodecs.VAR_INT.xmap(ActionPayload::new, ActionPayload::actionId);
 
         @Override
-        public CustomPayload.Type<? extends CustomPayload> getId() {
+        public CustomPayload.Id<? extends CustomPayload> getId() {
             return ID;
         }
     }
 
     /** Client -> server: right-click on an entity while the ability is active. */
     public record MobCopyPayload(int entityId) implements CustomPayload {
-        public static final CustomPayload.Type<MobCopyPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "mob_copy"));
+        public static final CustomPayload.Type<PacketByteBuf, MobCopyPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "mob_copy"));
         public static final PacketCodec<PacketByteBuf, MobCopyPayload> CODEC =
                 PacketCodecs.VAR_INT.xmap(MobCopyPayload::new, MobCopyPayload::entityId);
 
         @Override
-        public CustomPayload.Type<? extends CustomPayload> getId() {
+        public CustomPayload.Id<? extends CustomPayload> getId() {
             return ID;
         }
     }
@@ -42,7 +42,7 @@ public final class PixelPayloads {
     /** Server -> client: the authoritative form of one player. */
     public record SyncPayload(int entityId, PixelForm form, NbtCompound blockState, NbtCompound entityType,
                               NbtCompound entityData, float anim) implements CustomPayload {
-        public static final CustomPayload.Type<SyncPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "sync"));
+        public static final CustomPayload.Type<PacketByteBuf, SyncPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "sync"));
         public static final PacketCodec<PacketByteBuf, SyncPayload> CODEC = PacketCodec.tuple(
                 PacketCodecs.VAR_INT, SyncPayload::entityId,
                 PixelForm.STREAM_CODEC, SyncPayload::form,
@@ -54,14 +54,14 @@ public final class PixelPayloads {
         );
 
         @Override
-        public CustomPayload.Type<? extends CustomPayload> getId() {
+        public CustomPayload.Id<? extends CustomPayload> getId() {
             return ID;
         }
     }
 
     /** Server -> client: transient effect request (impact burst, dissolve start, block poof). */
     public record EffectPayload(int entityId, int effect, float strength) implements CustomPayload {
-        public static final CustomPayload.Type<EffectPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "effect"));
+        public static final CustomPayload.Type<PacketByteBuf, EffectPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "effect"));
         public static final PacketCodec<PacketByteBuf, EffectPayload> CODEC = PacketCodec.tuple(
                 PacketCodecs.VAR_INT, EffectPayload::entityId,
                 PacketCodecs.VAR_INT, EffectPayload::effect,
@@ -70,14 +70,14 @@ public final class PixelPayloads {
         );
 
         @Override
-        public CustomPayload.Type<? extends CustomPayload> getId() {
+        public CustomPayload.Id<? extends CustomPayload> getId() {
             return ID;
         }
     }
 
     /** Server -> client: teleport marker state (per player). */
     public record TeleportMarkerPayload(double x, double y, double z, boolean visible) implements CustomPayload {
-        public static final CustomPayload.Type<TeleportMarkerPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "marker"));
+        public static final CustomPayload.Type<PacketByteBuf, TeleportMarkerPayload> ID = new CustomPayload.Type<>(Identifier.of("pixelmod", "marker"));
         public static final PacketCodec<PacketByteBuf, TeleportMarkerPayload> CODEC = PacketCodec.tuple(
                 PacketCodecs.DOUBLE, TeleportMarkerPayload::x,
                 PacketCodecs.DOUBLE, TeleportMarkerPayload::y,
@@ -87,7 +87,7 @@ public final class PixelPayloads {
         );
 
         @Override
-        public CustomPayload.Type<? extends CustomPayload> getId() {
+        public CustomPayload.Id<? extends CustomPayload> getId() {
             return ID;
         }
     }
