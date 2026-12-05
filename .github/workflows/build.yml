@@ -23,7 +23,22 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build with Gradle
-        run: ./gradlew build --stacktrace --no-daemon
+        shell: bash
+        run: |
+          set +e
+          ./gradlew build --stacktrace --console=plain --no-daemon > build.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            echo "::error::Gradle build failed (exit $status)"
+            grep -n -E "error:|^e: |A problem occurred|FAILURE:|Caused by:|What went wrong|> Task .* FAILED" build.log | head -80 | while IFS= read -r line; do
+              safe=$(printf '%s' "$line" | cut -c1-800)
+              echo "::error::$safe"
+            done
+            echo "----- last 60 lines -----"
+            tail -60 build.log
+            exit $status
+          fi
+          echo "BUILD OK"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
