@@ -3,8 +3,13 @@ name: Build PixelMod
 on:
   push:
     branches: ["**"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+# The build job only reads the repo; the release job asks for write access itself.
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -55,3 +60,83 @@ jobs:
           name: pixelmod
           path: build/libs/*.jar
           if-no-files-found: warn
+
+  # Publishes the built jar as a GitHub Release whenever a v* tag is pushed.
+  # Runs in CI because the jar has to be compiled against Minecraft 1.21.11.
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built jar
+        uses: actions/download-artifact@v4
+        with:
+          name: pixelmod
+          path: dist
+
+      - name: Keep the runnable jar only
+        shell: bash
+        run: |
+          ls -l dist
+          # Drop the sources/dev jars: players only need the mod itself.
+          find dist -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' -print > jars.txt
+          if [ ! -s jars.txt ]; then
+            echo "::error::No runnable jar was produced; refusing to publish an empty release."
+            exit 1
+          fi
+          cat jars.txt
+          while IFS= read -r jar; do echo "attaching $jar ($(stat -c%s "$jar") bytes)"; done < jars.txt
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'NOTES'
+          First release of **PixelMod** for Minecraft 1.21.11.
+
+          Turn your player body into a swarm of voxels built from your own skin, armour and trims.
+
+          **What you can do**
+
+          - Voxel form, built from your real skin texture, armour layers and armour trims
+          - Compress into a small cube, or become a slime mass that crawls on walls and ceilings
+          - Water puddle form (disabled in the Nether) and a boat form while swimming on the surface
+          - Disguise as a block you are holding
+          - Copy a mob you right-click
+          - Voxel teleport
+          - Server-authoritative: every other player sees the same shape and hitbox
+
+          **Requirements**
+
+          - Minecraft 1.21.11
+          - Fabric Loader 0.18.2 or newer
+          - Fabric API
+          - Java 21
+
+          **Controls** — nine keybinds under *Options → Controls → Key Binds*, category *PixelMod*
+          (toggle form, puddle, teleport, cube, slime, block disguise, leave water, surface/boat).
+
+          **Note on this build**
+
+          This is the first build that compiles cleanly against 1.21.11 and it is published as a
+          pre-release: the voxel renderer, the mixins and the networking have not been playtested
+          in-game yet. Please expect rough edges and report anything that breaks.
+
+          Multiplayer works as a normal Fabric mod: install it on the server and on every client.
+          NOTES
+          mapfile -t jars < jars.txt
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; uploading assets instead."
+            gh release upload "$TAG" "${jars[@]}" --repo "$REPO" --clobber
+          else
+            gh release create "$TAG" "${jars[@]}" \
+              --repo "$REPO" \
+              --title "PixelMod $TAG — voxel forms for 1.21.11" \
+              --notes-file notes.md \
+              --prerelease
+          fi
