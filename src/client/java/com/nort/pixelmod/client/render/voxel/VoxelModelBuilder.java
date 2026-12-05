@@ -1,6 +1,6 @@
 package com.nort.pixelmod.client.render.voxel;
 
-import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.texture.AbstractTexture;
