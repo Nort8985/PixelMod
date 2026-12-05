@@ -89,6 +89,59 @@ jobs:
           cat jars.txt
           while IFS= read -r jar; do echo "attaching $jar ($(stat -c%s "$jar") bytes)"; done < jars.txt
 
+      # The jar cannot be inspected from a dev machine, so validate it here: a missing
+      # access-widener declaration or mixin config makes the mod fail at class-load time.
+      - name: Validate the jar
+        shell: bash
+        run: |
+          jar=$(head -1 jars.txt)
+          python3 - "$jar" <<'PY'
+          import json, sys, zipfile
+          path = sys.argv[1]
+          z = zipfile.ZipFile(path)
+          names = set(z.namelist())
+          problems = []
+
+          def need(name):
+              if name not in names:
+                  problems.append("missing " + name)
+
+          # Mixin configs and the access widener must be packaged, or the mod dies on load.
+          need("pixelmod.mixins.json")
+          need("pixelmod.client.mixins.json")
+          need("pixelmod.accesswidener")
+
+          mod = json.loads(z.read("fabric.mod.json"))
+          if mod.get("id") != "pixelmod":
+              problems.append("unexpected mod id " + str(mod.get("id")))
+
+          # Loom injects this key when accessWidenerPath is configured; without it the
+          # widened fields (ModelPart.cuboids, NativeImageBackedTexture.getImage) are
+          # private at runtime and the voxel builder throws.
+          if not mod.get("accessWidener"):
+              problems.append("fabric.mod.json has no accessWidener entry")
+
+          mixins = [m if isinstance(m, str) else m.get("config") for m in mod.get("mixins", [])]
+          for cfg in mixins:
+              if cfg not in names:
+                  problems.append("declared mixin config not packaged: " + cfg)
+
+          classes = sum(1 for n in names if n.endswith(".class"))
+          if classes < 10:
+              problems.append("only %d classes packaged" % classes)
+
+          print("jar        :", path)
+          print("version    :", mod.get("version"))
+          print("mixins     :", mixins)
+          print("accessWidener:", mod.get("accessWidener", "<ABSENT>"))
+          print("classes    :", classes)
+          if problems:
+              for problem in problems:
+                  print("::error::" + problem)
+              sys.exit(1)
+          print("jar validation OK")
+          PY
+
       - name: Publish release
         shell: bash
         env:
