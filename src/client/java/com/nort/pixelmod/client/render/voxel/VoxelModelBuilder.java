@@ -1,6 +1,6 @@
 package com.nort.pixelmod.client.render.voxel;
 
-import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.texture.AbstractTexture;
@@ -104,7 +104,8 @@ public final class VoxelModelBuilder {
 
         public static PassSource sprite(ModelPart root, Sprite sprite, int tint, int budget,
                                         net.minecraft.client.render.RenderLayer layer, Identifier texture) {
-            NativeImage image = sprite.getContents().getImage();
+            // Sprite contents do not expose their image, but the atlas texture does.
+            NativeImage image = readTexture(sprite.getAtlasId());
             int spriteW = sprite.getContents().getWidth();
             int spriteH = sprite.getContents().getHeight();
             int atlasW = image == null ? spriteW : image.getWidth();
@@ -139,7 +140,7 @@ public final class VoxelModelBuilder {
             if (out.size() - start >= budget) {
                 return;
             }
-            ModelPart.Vertex[] v = quad.vertices;
+            ModelPart.Vertex[] v = quad.vertices();
             float minU = Math.min(Math.min(v[0].u(), v[1].u()), Math.min(v[2].u(), v[3].u()));
             float maxU = Math.max(Math.max(v[0].u(), v[1].u()), Math.max(v[2].u(), v[3].u()));
             float minV = Math.min(Math.min(v[0].v(), v[1].v()), Math.min(v[2].v(), v[3].v()));

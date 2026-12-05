@@ -1,6 +1,6 @@
 package com.nort.pixelmod.client.render.voxel;
 
-import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.RenderLayer;
@@ -176,7 +176,7 @@ public final class VoxelModelCache {
                 continue;
             }
             Sprite sprite = trim.sprite();
-            if (sprite.getContents().getImage() == null) {
+            if (VoxelModelBuilder.readTexture(sprite.getAtlasId()) == null) {
                 continue;
             }
             sources.add(VoxelModelBuilder.PassSource.sprite(armorRoot(slot), sprite, 0xFFFFFFFF,
