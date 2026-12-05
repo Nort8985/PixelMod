@@ -31,6 +31,13 @@ public final class Payloads {
 	/** Instant clear, e.g. after respawn. */
 	public static final int KIND_SYNC_HUMAN = 3;
 
+	/** Form ids used by {@link PowerState} (mirror of the server-side Form enum). */
+	public static final int FORM_HUMAN = 0;
+	public static final int FORM_BLOCK = 1;
+	public static final int FORM_WATER = 2;
+	public static final int FORM_MOB = 3;
+	public static final int FORM_BOAT = 4;
+
 	/** C2S: the local player pressed the transform key. Carries the sender's animation durations. */
 	public record ToggleRequest(int toBlockMs, int toHumanMs) implements CustomPayload {
 
@@ -143,10 +150,119 @@ public final class Payloads {
 		}
 	}
 
+	/** C2S: the local player pressed the power key (V). Empty payload. */
+	public record TogglePower() implements CustomPayload {
+
+		public static final CustomPayload.Id<TogglePower> ID =
+			new CustomPayload.Id<>(Identifier.of(PixelMod.MOD_ID, "toggle_power"));
+
+		public static final PacketCodec<RegistryByteBuf, TogglePower> CODEC = CustomPayload.codecOf(
+			(value, buf) -> {
+			},
+			buf -> new TogglePower()
+		);
+
+		@Override
+		public CustomPayload.Id<? extends TogglePower> getId() {
+			return ID;
+		}
+	}
+
+	/** C2S: the local player pressed the water-form key (B). Empty payload. */
+	public record ToggleWater() implements CustomPayload {
+
+		public static final CustomPayload.Id<ToggleWater> ID =
+			new CustomPayload.Id<>(Identifier.of(PixelMod.MOD_ID, "toggle_water"));
+
+		public static final PacketCodec<RegistryByteBuf, ToggleWater> CODEC = CustomPayload.codecOf(
+			(value, buf) -> {
+			},
+			buf -> new ToggleWater()
+		);
+
+		@Override
+		public CustomPayload.Id<? extends ToggleWater> getId() {
+			return ID;
+		}
+	}
+
+	/** C2S: the local player pressed the teleport key. Empty payload. */
+	public record TeleportRequest() implements CustomPayload {
+
+		public static final CustomPayload.Id<TeleportRequest> ID =
+			new CustomPayload.Id<>(Identifier.of(PixelMod.MOD_ID, "teleport_request"));
+
+		public static final PacketCodec<RegistryByteBuf, TeleportRequest> CODEC = CustomPayload.codecOf(
+			(value, buf) -> {
+			},
+			buf -> new TeleportRequest()
+		);
+
+		@Override
+		public CustomPayload.Id<? extends TeleportRequest> getId() {
+			return ID;
+		}
+	}
+
+	/**
+	 * S2C: authoritative voxel-power state for one player.
+	 *
+	 * @param player     UUID of the affected player
+	 * @param eventId    monotonically increasing per-player id (deduplication)
+	 * @param powerOn    whether the voxel power is enabled at all
+	 * @param form       one of the {@code FORM_*} constants
+	 * @param mobTypeId  entity type id for {@code FORM_MOB} (empty otherwise)
+	 * @param mobNbt     SNBT snapshot of the copied mob for {@code FORM_MOB} (empty otherwise)
+	 * @param seed       seed for the local form animation (water spread, boat layout)
+	 */
+	public record PowerState(
+		UUID player,
+		long eventId,
+		boolean powerOn,
+		int form,
+		String mobTypeId,
+		String mobNbt,
+		long seed
+	) implements CustomPayload {
+
+		public static final CustomPayload.Id<PowerState> ID =
+			new CustomPayload.Id<>(Identifier.of(PixelMod.MOD_ID, "power_state"));
+
+		public static final PacketCodec<RegistryByteBuf, PowerState> CODEC = CustomPayload.codecOf(
+			(value, buf) -> {
+				buf.writeUuid(value.player);
+				buf.writeLong(value.eventId);
+				buf.writeBoolean(value.powerOn);
+				buf.writeVarInt(value.form);
+				buf.writeString(value.mobTypeId, 256);
+				buf.writeString(value.mobNbt, 131072);
+				buf.writeLong(value.seed);
+			},
+			buf -> new PowerState(
+				buf.readUuid(),
+				buf.readLong(),
+				buf.readBoolean(),
+				buf.readVarInt(),
+				buf.readString(256),
+				buf.readString(131072),
+				buf.readLong()
+			)
+		);
+
+		@Override
+		public CustomPayload.Id<? extends PowerState> getId() {
+			return ID;
+		}
+	}
+
 	/** Registers all payload types. Must be called during common init on both sides. */
 	public static void register() {
 		PayloadTypeRegistry.playC2S().register(ToggleRequest.ID, ToggleRequest.CODEC);
 		PayloadTypeRegistry.playS2C().register(TransformState.ID, TransformState.CODEC);
 		PayloadTypeRegistry.playS2C().register(FallDisintegrate.ID, FallDisintegrate.CODEC);
+		PayloadTypeRegistry.playC2S().register(TogglePower.ID, TogglePower.CODEC);
+		PayloadTypeRegistry.playC2S().register(ToggleWater.ID, ToggleWater.CODEC);
+		PayloadTypeRegistry.playC2S().register(TeleportRequest.ID, TeleportRequest.CODEC);
+		PayloadTypeRegistry.playS2C().register(PowerState.ID, PowerState.CODEC);
 	}
 }

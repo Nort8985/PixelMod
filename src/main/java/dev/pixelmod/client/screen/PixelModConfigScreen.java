@@ -92,6 +92,41 @@ public final class PixelModConfigScreen extends Screen {
 				config.soundEnabled = !config.soundEnabled;
 				button.setMessage(Text.translatable("screen.pixelmod.sound", onOff(config.soundEnabled)));
 			}));
+		y += ROW_HEIGHT + 4;
+
+		this.addDrawableChild(toggleButton(left, y, Text.translatable("screen.pixelmod.teleport_enabled", onOff(config.teleportEnabled)),
+			button -> {
+				config.teleportEnabled = !config.teleportEnabled;
+				button.setMessage(Text.translatable("screen.pixelmod.teleport_enabled", onOff(config.teleportEnabled)));
+			}));
+		y += ROW_HEIGHT + 4;
+
+		this.addDrawableChild(toggleButton(left, y, Text.translatable("screen.pixelmod.water_enabled", onOff(config.waterFormEnabled)),
+			button -> {
+				config.waterFormEnabled = !config.waterFormEnabled;
+				button.setMessage(Text.translatable("screen.pixelmod.water_enabled", onOff(config.waterFormEnabled)));
+			}));
+		y += ROW_HEIGHT + 4;
+
+		this.addDrawableChild(toggleButton(left, y, Text.translatable("screen.pixelmod.mob_enabled", onOff(config.mobMorphEnabled)),
+			button -> {
+				config.mobMorphEnabled = !config.mobMorphEnabled;
+				button.setMessage(Text.translatable("screen.pixelmod.mob_enabled", onOff(config.mobMorphEnabled)));
+			}));
+		y += ROW_HEIGHT + 4;
+
+		this.addDrawableChild(toggleButton(left, y, Text.translatable("screen.pixelmod.boat_enabled", onOff(config.boatFormEnabled)),
+			button -> {
+				config.boatFormEnabled = !config.boatFormEnabled;
+				button.setMessage(Text.translatable("screen.pixelmod.boat_enabled", onOff(config.boatFormEnabled)));
+			}));
+		y += ROW_HEIGHT + 4;
+
+		this.addDrawableChild(toggleButton(left, y, Text.translatable("screen.pixelmod.climb_enabled", onOff(config.climbEnabled)),
+			button -> {
+				config.climbEnabled = !config.climbEnabled;
+				button.setMessage(Text.translatable("screen.pixelmod.climb_enabled", onOff(config.climbEnabled)));
+			}));
 		y += ROW_HEIGHT + 10;
 
 		this.addDrawableChild(ButtonWidget.builder(Text.translatable("screen.pixelmod.keybinds"), button -> {

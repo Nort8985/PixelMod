@@ -4,6 +4,7 @@ import dev.pixelmod.config.PixelModConfig;
 import dev.pixelmod.core.ModCore;
 import dev.pixelmod.features.blocktransformation.BlockTransformationFeature;
 import dev.pixelmod.features.falldisintegration.FallDisintegrationFeature;
+import dev.pixelmod.features.power.PowerFeature;
 import dev.pixelmod.network.Payloads;
 import net.fabricmc.api.ModInitializer;
 import org.slf4j.Logger;
@@ -36,6 +37,7 @@ public final class PixelMod implements ModInitializer {
 
 		CORE.register(new BlockTransformationFeature());
 		CORE.register(new FallDisintegrationFeature());
+		CORE.register(new PowerFeature());
 		CORE.initializeCommon();
 
 		LOGGER.info("PixelMod initialized ({} features)", CORE.features().size());

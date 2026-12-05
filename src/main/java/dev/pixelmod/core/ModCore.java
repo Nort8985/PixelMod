@@ -27,6 +27,16 @@ public final class ModCore {
 		}
 	}
 
+	/** Looks up a registered feature by type, or {@code null} when absent. */
+	public <T extends Feature> T find(Class<T> type) {
+		for (Feature feature : this.features) {
+			if (type.isInstance(feature)) {
+				return type.cast(feature);
+			}
+		}
+		return null;
+	}
+
 	public List<Feature> features() {
 		return List.copyOf(this.features);
 	}

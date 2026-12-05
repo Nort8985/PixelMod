@@ -26,6 +26,9 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.lit
 public final class PixelModClient implements ClientModInitializer {
 
 	public static KeyBinding transformKey;
+	public static KeyBinding powerKey;
+	public static KeyBinding waterKey;
+	public static KeyBinding teleportKey;
 
 	@Override
 	public void onInitializeClient() {
@@ -33,6 +36,15 @@ public final class PixelModClient implements ClientModInitializer {
 		KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(PixelMod.MOD_ID, "main"));
 		transformKey = KeyBindingHelper.registerKeyBinding(
 			new KeyBinding("key.pixelmod.transform", InputUtil.GLFW_KEY_G, category)
+		);
+		powerKey = KeyBindingHelper.registerKeyBinding(
+			new KeyBinding("key.pixelmod.power", InputUtil.GLFW_KEY_V, category)
+		);
+		waterKey = KeyBindingHelper.registerKeyBinding(
+			new KeyBinding("key.pixelmod.water", InputUtil.GLFW_KEY_B, category)
+		);
+		teleportKey = KeyBindingHelper.registerKeyBinding(
+			new KeyBinding("key.pixelmod.teleport", InputUtil.GLFW_KEY_R, category)
 		);
 
 		ClientPlayNetworking.registerGlobalReceiver(
@@ -43,10 +55,23 @@ public final class PixelModClient implements ClientModInitializer {
 			Payloads.FallDisintegrate.ID,
 			(payload, context) -> ClientVisualManager.INSTANCE.onFallDisintegrate(payload)
 		);
+		ClientPlayNetworking.registerGlobalReceiver(
+			Payloads.PowerState.ID,
+			(payload, context) -> ClientVisualManager.INSTANCE.onPowerState(payload)
+		);
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (transformKey.wasPressed()) {
 				ClientVisualManager.INSTANCE.tryToggle(client);
+			}
+			while (powerKey.wasPressed()) {
+				ClientVisualManager.INSTANCE.tryPowerToggle(client);
+			}
+			while (waterKey.wasPressed()) {
+				ClientVisualManager.INSTANCE.tryWaterToggle(client);
+			}
+			while (teleportKey.wasPressed()) {
+				ClientVisualManager.INSTANCE.tryTeleport(client);
 			}
 			ClientVisualManager.INSTANCE.tick(client);
 		});

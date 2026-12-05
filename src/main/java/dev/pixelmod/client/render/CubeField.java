@@ -33,11 +33,22 @@ public final class CubeField {
 	/** Atlas the block sprites live in, set by {@link #applyBlockSprites}. */
 	public Identifier blockAtlasId;
 
+	/** Whether any cube renders as a solid colour instead of a texture. */
+	public final boolean hasSolidCubes;
+
 	public CubeField(CubeFragment[] cubes, Identifier skinTextureId, int textureWidth, int textureHeight) {
 		this.cubes = cubes;
 		this.skinTextureId = skinTextureId;
 		this.textureWidth = textureWidth;
 		this.textureHeight = textureHeight;
+		boolean solid = false;
+		for (CubeFragment cube : cubes) {
+			if (cube.solidColor >= 0) {
+				solid = true;
+				break;
+			}
+		}
+		this.hasSolidCubes = solid;
 	}
 
 	/**

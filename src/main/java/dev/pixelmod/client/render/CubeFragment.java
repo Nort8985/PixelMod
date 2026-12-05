@@ -39,6 +39,16 @@ public final class CubeFragment {
 	public int gridZ;
 	public int gridN;
 
+	/**
+	 * Solid vertex colour (ARGB) for cubes that are not textured from the skin
+	 * or block atlas (armor voxels, water puddle). {@code -1} means "textured".
+	 */
+	public int solidColor = -1;
+	/** Whether this cube shimmers with an enchantment-glint pulse (armor). */
+	public boolean glint;
+	/** Average skin colour of this cube's texels (ARGB), sampled at generation. */
+	public int avgColor = 0xFFFFFFFF;
+
 	/** Per-cube randoms, derived from the animation seed at generation time. */
 	public float stagger;          // 0..1 timeline offset
 	public Vector3f spinAxis = new Vector3f(0, 1, 0);

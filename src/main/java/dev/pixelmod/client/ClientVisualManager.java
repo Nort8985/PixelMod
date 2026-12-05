@@ -6,6 +6,7 @@ import dev.pixelmod.client.render.CubeField;
 import dev.pixelmod.client.render.CubeRenderer;
 import dev.pixelmod.client.render.SkinCubeFactory;
 import dev.pixelmod.config.PixelModConfig;
+import dev.pixelmod.features.power.Form;
 import dev.pixelmod.network.Payloads;
 import dev.pixelmod.util.BlockFormHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -17,18 +18,32 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.WorldRenderer;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.SpawnReason;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerSkinType;
+import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.StringNbtReader;
+import net.minecraft.storage.NbtReadView;
+import net.minecraft.util.ErrorReporter;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.Registries;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
+import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
@@ -53,6 +68,19 @@ public final class ClientVisualManager {
 		@Nullable CubeAnimation fallAnim;
 		long lastTransformEvent = -1L;
 		long lastFallEvent = -1L;
+		// Voxel-power state (mirrored from Payloads.PowerState).
+		boolean powerOn;
+		Form form = Form.HUMAN;
+		long formSeed;
+		long lastPowerEvent = -1L;
+		@Nullable CubeAnimation swarmAnim;
+		@Nullable CubeAnimation waterAnim;
+		@Nullable CubeAnimation boatAnim;
+		@Nullable Entity mobFake;
+		@Nullable CubeField swarmField;
+		@Nullable String armorSignature;
+		@Nullable List<WaterFlow.Cell> waterCells;
+		@Nullable Vec3d waterAnchorPos;
 		boolean hidByUs;
 		@Nullable Vec3d lastEntityPos;
 		// Deferred transform for a player whose entity has not spawned yet.
@@ -105,6 +133,125 @@ public final class ClientVisualManager {
 		}
 	}
 
+	/** Applies an authoritative power-state event (form change, mob copy, ...). */
+	public void onPowerState(Payloads.PowerState packet) {
+		Visual visual = this.visuals.computeIfAbsent(packet.player(), id -> new Visual());
+		if (packet.eventId() <= visual.lastPowerEvent) {
+			return;
+		}
+		visual.lastPowerEvent = packet.eventId();
+		Form oldForm = visual.form;
+		visual.powerOn = packet.powerOn();
+		visual.form = Form.fromId(packet.form());
+		visual.formSeed = packet.seed();
+
+		MinecraftClient client = MinecraftClient.getInstance();
+		AbstractClientPlayerEntity player = playerByUuid(packet.player());
+		switch (visual.form) {
+			case HUMAN -> {
+				removeMobFake(visual, client);
+				visual.boatAnim = null;
+				if (oldForm == Form.WATER && player != null && visual.waterCells != null && visual.waterAnchorPos != null) {
+					// Puddle reforms into the body.
+					visual.waterAnim = CubeAnimation.waterOut(
+						swarmFieldFor(visual, player), visual.waterCells, visual.waterAnchorPos, packet.seed());
+				}
+				if (!visual.powerOn) {
+					visual.swarmAnim = null;
+					visual.waterAnim = null;
+				}
+			}
+			case WATER -> {
+				removeMobFake(visual, client);
+				visual.boatAnim = null;
+				visual.swarmAnim = null;
+				if (player != null && client.world != null) {
+					startWaterIn(visual, player, client, packet.seed());
+				}
+			}
+			case MOB -> {
+				visual.waterAnim = null;
+				visual.boatAnim = null;
+				visual.swarmAnim = null;
+				if (player != null) {
+					setupMobFake(visual, packet, client, player);
+				}
+			}
+			case BOAT -> {
+				removeMobFake(visual, client);
+				visual.waterAnim = null;
+				visual.swarmAnim = null;
+				if (player != null && visual.boatAnim == null) {
+					visual.boatAnim = CubeAnimation.boat(swarmFieldFor(visual, player), packet.seed());
+				}
+			}
+			case BLOCK -> {
+				removeMobFake(visual, client);
+				visual.waterAnim = null;
+				visual.boatAnim = null;
+				visual.swarmAnim = null;
+			}
+		}
+	}
+
+	private void startWaterIn(Visual visual, AbstractClientPlayerEntity player, MinecraftClient client, long seed) {
+		Vec3d anchor = player.getLerpedPos(1.0F);
+		visual.waterAnchorPos = anchor;
+		visual.waterCells = WaterFlow.simulate(client.world, anchor, 90);
+		visual.waterAnim = CubeAnimation.waterIn(swarmFieldFor(visual, player), visual.waterCells, anchor, seed);
+	}
+
+	/** Creates the client-only fake mob entity that mirrors the morphed player. */
+	private void setupMobFake(Visual visual, Payloads.PowerState packet, MinecraftClient client, AbstractClientPlayerEntity player) {
+		removeMobFake(visual, client);
+		if (client.world == null || packet.mobTypeId().isEmpty()) {
+			return;
+		}
+		try {
+			Identifier typeId = Identifier.tryParse(packet.mobTypeId());
+			if (typeId == null) {
+				return;
+			}
+			var type = Registries.ENTITY_TYPE.get(typeId);
+			if (type == null) {
+				return;
+			}
+			Entity created = type.create(client.world, SpawnReason.LOAD);
+			if (created == null) {
+				return;
+			}
+			if (!packet.mobNbt().isEmpty()) {
+				try {
+					NbtCompound compound = StringNbtReader.readCompound(packet.mobNbt());
+					try (ErrorReporter.Logging logging =
+							new ErrorReporter.Logging(created.getErrorReporterContext(), PixelMod.LOGGER)) {
+						created.readData(NbtReadView.create(logging, created.getRegistryManager(), compound));
+					}
+				} catch (Throwable failure) {
+					PixelMod.LOGGER.warn("Failed to restore morphed mob data", failure);
+				}
+			}
+			if (created instanceof MobEntity mob) {
+				mob.setAiDisabled(true);
+			}
+			created.noClip = true;
+			created.setPosition(player.getX(), player.getY(), player.getZ());
+			client.world.addEntity(created);
+			visual.mobFake = created;
+		} catch (Throwable failure) {
+			PixelMod.LOGGER.warn("Failed to create mob morph for {}", packet.mobTypeId(), failure);
+		}
+	}
+
+	private void removeMobFake(Visual visual, MinecraftClient client) {
+		if (visual.mobFake != null) {
+			if (client.world != null) {
+				client.world.removeEntity(visual.mobFake.getId(), Entity.RemovalReason.DISCARDED);
+			}
+			visual.mobFake = null;
+		}
+	}
+
 	public void onFallDisintegrate(Payloads.FallDisintegrate packet) {
 		PixelModConfig config = PixelMod.config;
 		if (!config.fallDisintegrationEnabled) {
@@ -132,9 +279,15 @@ public final class ClientVisualManager {
 		if (visual.transformAnim != null && !visual.transformAnim.isFinished()) {
 			return;
 		}
+		// Water, mob and boat forms have their own silhouettes — no scatter.
+		if (visual.form == Form.WATER || visual.form == Form.MOB || visual.form == Form.BOAT) {
+			return;
+		}
 		finalizeAnimations(visual, player);
 
-		CubeField field = fieldFor(player);
+		CubeField field = visual.powerOn && visual.form == Form.HUMAN
+			? swarmFieldFor(visual, player)
+			: fieldFor(player);
 		BlockState form = visual.blockState;
 		if (form != null) {
 			field.applyBlockSprites(form);
@@ -159,6 +312,101 @@ public final class ClientVisualManager {
 		}
 	}
 
+	/** Power key (V): ask the server, or toggle locally in cosmetic mode. */
+	public void tryPowerToggle(MinecraftClient client) {
+		if (client.player == null) {
+			return;
+		}
+		if (ClientPlayNetworking.canSend(Payloads.TogglePower.ID)) {
+			ClientPlayNetworking.send(new Payloads.TogglePower());
+		} else {
+			Visual visual = this.visuals.computeIfAbsent(client.player.getUuid(), id -> new Visual());
+			visual.powerOn = !visual.powerOn;
+			visual.form = Form.HUMAN;
+			if (!visual.powerOn) {
+				visual.swarmAnim = null;
+				visual.waterAnim = null;
+				visual.boatAnim = null;
+				removeMobFake(visual, client);
+			}
+		}
+	}
+
+	/** Water key (B): ask the server, or pour locally in cosmetic mode. */
+	public void tryWaterToggle(MinecraftClient client) {
+		if (client.player == null) {
+			return;
+		}
+		if (ClientPlayNetworking.canSend(Payloads.ToggleWater.ID)) {
+			ClientPlayNetworking.send(new Payloads.ToggleWater());
+		} else {
+			localWaterToggle(client);
+		}
+	}
+
+	/** Teleport key: ask the server (authoritative raycast), or hop locally. */
+	public void tryTeleport(MinecraftClient client) {
+		if (client.player == null) {
+			return;
+		}
+		if (ClientPlayNetworking.canSend(Payloads.TeleportRequest.ID)) {
+			ClientPlayNetworking.send(new Payloads.TeleportRequest());
+		} else {
+			localTeleport(client);
+		}
+	}
+
+	private void localWaterToggle(MinecraftClient client) {
+		ClientPlayerEntity player = client.player;
+		if (player == null || client.world == null) {
+			return;
+		}
+		Visual visual = this.visuals.computeIfAbsent(player.getUuid(), id -> new Visual());
+		if (!visual.powerOn) {
+			player.sendMessage(Text.translatable("message.pixelmod.power_needed"), true);
+			return;
+		}
+		if (visual.form == Form.WATER) {
+			visual.form = Form.HUMAN;
+			if (visual.waterCells != null && visual.waterAnchorPos != null) {
+				visual.waterAnim = CubeAnimation.waterOut(
+					swarmFieldFor(visual, player), visual.waterCells, visual.waterAnchorPos, this.random.nextLong());
+			}
+			return;
+		}
+		if (visual.form != Form.HUMAN) {
+			return;
+		}
+		if (client.world.getRegistryKey() == World.NETHER) {
+			player.sendMessage(Text.translatable("message.pixelmod.water_nether"), true);
+			return;
+		}
+		if (!player.getMainHandStack().isOf(Items.WATER_BUCKET)) {
+			player.sendMessage(Text.translatable("message.pixelmod.need_water_bucket"), true);
+			return;
+		}
+		visual.form = Form.WATER;
+		visual.formSeed = this.random.nextLong();
+		startWaterIn(visual, player, client, visual.formSeed);
+	}
+
+	private void localTeleport(MinecraftClient client) {
+		ClientPlayerEntity player = client.player;
+		if (player == null || client.world == null) {
+			return;
+		}
+		Vec3d eye = player.getEyePos();
+		Vec3d end = eye.add(player.getRotationVec(1.0F).multiply(48.0));
+		BlockHitResult hit = client.world.raycast(new RaycastContext(
+			eye, end, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, player));
+		if (hit.getType() == HitResult.Type.MISS) {
+			return;
+		}
+		BlockPos feet = hit.getBlockPos().offset(hit.getSide());
+		player.setPosition(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+		player.setVelocity(Vec3d.ZERO);
+	}
+
 	/** Single-player style fallback when the server has no PixelMod (e.g. vanilla server). */
 	private void localToggle(MinecraftClient client) {
 		ClientPlayerEntity player = client.player;
@@ -180,6 +428,7 @@ public final class ClientVisualManager {
 			player.sendMessage(Text.translatable("message.pixelmod.need_block"), true);
 			return;
 		}
+		visual.powerOn = true;
 		startTransform(uuid, target, true, config.transformDurationMs, this.random.nextLong());
 	}
 
@@ -209,11 +458,48 @@ public final class ClientVisualManager {
 			}
 			visual.lastEntityPos = pos;
 
+			// Morphed mob: mirror the player's transform every tick so the
+			// fake entity (added to the client world) walks exactly with them.
+			if (visual.mobFake != null) {
+				Entity fake = visual.mobFake;
+				if (fake.isRemoved()) {
+					visual.mobFake = null;
+				} else {
+					fake.setPosition(player.getX(), player.getY(), player.getZ());
+					fake.setVelocity(player.getVelocity());
+					fake.setYaw(player.getYaw(1.0F));
+					fake.setPitch(player.getPitch(1.0F));
+					if (fake instanceof LivingEntity living) {
+						living.headYaw = player.headYaw;
+					}
+					boolean localFirstPerson = player == client.player
+						&& client.options.getPerspective().isFirstPerson();
+					fake.setInvisible(localFirstPerson);
+				}
+			}
+
+			// Lazy-create form visuals if their packet arrived before the entity.
+			if (visual.form == Form.WATER && visual.waterAnim == null && client.world != null) {
+				startWaterIn(visual, player, client, visual.formSeed);
+			}
+			if (visual.form == Form.BOAT && visual.boatAnim == null) {
+				visual.boatAnim = CubeAnimation.boat(swarmFieldFor(visual, player), visual.formSeed);
+			}
+
+			// Armor equip/unequip while powered: rebuild the swarm shell.
+			if (visual.powerOn) {
+				swarmFieldFor(visual, player);
+			}
+
 			updateVisibility(visual, player, client);
 		}
 	}
 
 	public void clearAll() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		for (Visual visual : this.visuals.values()) {
+			removeMobFake(visual, client);
+		}
 		this.visuals.clear();
 		this.fieldCache.clear();
 		this.fieldKeys.clear();
@@ -248,7 +534,9 @@ public final class ClientVisualManager {
 				visual.hidByUs = true;
 			}
 			finalizeAnimations(visual, player);
-			if (visual.transformAnim == null && visual.fallAnim == null && visual.blockState == null) {
+			boolean swarmActive = visual.powerOn && visual.form == Form.HUMAN && visual.blockState == null;
+			if (visual.transformAnim == null && visual.fallAnim == null && visual.blockState == null
+				&& visual.waterAnim == null && visual.boatAnim == null && !swarmActive) {
 				continue;
 			}
 
@@ -273,16 +561,29 @@ public final class ClientVisualManager {
 				visual.fallAnim.captureReturnPositions();
 				visual.fallAnim.setFrameContext(pos, yaw);
 				this.renderer.renderAnimation(context, visual.fallAnim, pos, cameraPos, yaw, light);
+			} else if (visual.waterAnim != null) {
+				this.renderer.renderAnimation(context, visual.waterAnim, pos, cameraPos, yaw, light);
+			} else if (visual.boatAnim != null) {
+				Vec3d velocity = player.getVelocity();
+				visual.boatAnim.setFrameSpeed((float) Math.hypot(velocity.x, velocity.z));
+				this.renderer.renderAnimation(context, visual.boatAnim, pos, cameraPos, yaw, light);
 			} else if (visual.blockState != null) {
 				this.renderer.renderBlockForm(context, visual.blockState, pos, cameraPos, yaw, player.isSneaking(), light);
+			} else if (swarmActive) {
+				if (visual.swarmAnim == null) {
+					visual.swarmAnim = CubeAnimation.swarm(swarmFieldFor(visual, player));
+				}
+				this.renderer.renderAnimation(context, visual.swarmAnim, pos, cameraPos, yaw, light);
 			}
+			// MOB form: the fake entity in the client world renders itself.
 		}
 	}
 
 	private void renderFirstPerson(WorldRenderContext context, Visual visual, Vec3d pos, Vec3d cameraPos, float yaw, int light, float tickDelta) {
 		// During animations the cubes would surround the camera; the own body is
 		// not rendered in first person anyway, so the effect is skipped here.
-		if (visual.transformAnim != null || visual.fallAnim != null) {
+		if (visual.transformAnim != null || visual.fallAnim != null || visual.waterAnim != null
+			|| visual.boatAnim != null || (visual.powerOn && visual.form == Form.HUMAN)) {
 			return;
 		}
 		if (visual.blockState != null && PixelMod.config.firstPersonMode == PixelModConfig.FirstPersonMode.BLOCK_IN_FRONT) {
@@ -328,6 +629,12 @@ public final class ClientVisualManager {
 		if (visual.fallAnim != null && visual.fallAnim.isFinished()) {
 			visual.fallAnim = null;
 		}
+		// A finished pour-in stays as the settled puddle (form == WATER);
+		// only the reform-out animation is discarded when done.
+		if (visual.waterAnim != null && visual.waterAnim.kind == CubeAnimation.Kind.WATER_OUT
+			&& visual.waterAnim.isFinished()) {
+			visual.waterAnim = null;
+		}
 	}
 
 	private void updateVisibility(Visual visual, AbstractClientPlayerEntity player, MinecraftClient client) {
@@ -351,7 +658,23 @@ public final class ClientVisualManager {
 		boolean isLocal = player == client.player;
 		boolean effectsEnabled = isLocal || PixelMod.config.showOtherPlayersEffects;
 		return effectsEnabled && !player.isSpectator()
-			&& (visual.blockState != null || visual.transformAnim != null || visual.fallAnim != null);
+			&& (visual.powerOn || visual.blockState != null || visual.transformAnim != null || visual.fallAnim != null);
+	}
+
+	/**
+	 * The swarm field (skin + armor shell), rebuilt whenever the worn armor
+	 * changes so equipping/unequipping swaps only the affected voxels.
+	 */
+	private CubeField swarmFieldFor(Visual visual, AbstractClientPlayerEntity player) {
+		String signature = ArmorCubeFactory.signature(player);
+		if (visual.swarmField == null || !signature.equals(visual.armorSignature)) {
+			visual.armorSignature = signature;
+			visual.swarmField = ArmorCubeFactory.withArmor(fieldFor(player), player);
+			if (visual.swarmAnim != null) {
+				visual.swarmAnim = CubeAnimation.swarm(visual.swarmField);
+			}
+		}
+		return visual.swarmField;
 	}
 
 	private CubeField fieldFor(AbstractClientPlayerEntity player) {

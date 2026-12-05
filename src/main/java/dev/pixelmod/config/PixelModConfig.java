@@ -62,6 +62,18 @@ public final class PixelModConfig {
 	public int transformDurationMs = 1600;
 	public int untransformDurationMs = 1400;
 
+	// --- Voxel power (V key) -----------------------------------------------------
+	/** Teleport-to-looked-at-spot ability of the power. Server-honoured. */
+	public boolean teleportEnabled = true;
+	/** Water puddle form (B key with a water bucket). Server-honoured. */
+	public boolean waterFormEnabled = true;
+	/** Right-click a mob to morph into it. Server-honoured. */
+	public boolean mobMorphEnabled = true;
+	/** Automatic boat form on water. Server-honoured. */
+	public boolean boatFormEnabled = true;
+	/** Cube-form wall climbing and ceiling sticking. Server-honoured. */
+	public boolean climbEnabled = true;
+
 	// --- Rendering -------------------------------------------------------------
 	public Quality quality = Quality.HIGH;
 	public boolean showOtherPlayersEffects = true;

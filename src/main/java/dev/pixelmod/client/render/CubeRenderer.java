@@ -1,8 +1,13 @@
 package dev.pixelmod.client.render;
 
+import dev.pixelmod.PixelMod;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.minecraft.block.BlockState;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.util.Identifier;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.RenderLayers;
 import net.minecraft.client.render.VertexConsumer;
@@ -47,6 +52,27 @@ public final class CubeRenderer {
 	private final Quaternionf scratchQuat = new Quaternionf();
 	private final float[] scratchSize = new float[1];
 	private final float[] scratchMix = new float[1];
+	private final int[] scratchSolid = new int[1];
+
+	/** Full-rect UVs for solid-colour cubes (sampled from the 1x1 white texture). */
+	private static final float[][] FULL_UV = {
+		{0.0F, 0.0F, 1.0F, 1.0F}, {0.0F, 0.0F, 1.0F, 1.0F}, {0.0F, 0.0F, 1.0F, 1.0F},
+		{0.0F, 0.0F, 1.0F, 1.0F}, {0.0F, 0.0F, 1.0F, 1.0F}, {0.0F, 0.0F, 1.0F, 1.0F}
+	};
+
+	private static Identifier whiteTextureId;
+
+	/** Lazily registers a 1x1 white texture used to tint solid-colour cubes. */
+	private static Identifier whiteTexture() {
+		if (whiteTextureId == null) {
+			whiteTextureId = Identifier.of(PixelMod.MOD_ID, "white");
+			NativeImage image = new NativeImage(1, 1, false);
+			image.setColor(0, 0, 0xFFFFFFFF);
+			NativeImageBackedTexture texture = new NativeImageBackedTexture(image);
+			MinecraftClient.getInstance().getTextureManager().registerTexture(whiteTextureId, texture);
+		}
+		return whiteTextureId;
+	}
 
 	/** Renders one cube animation (transform or fall) for a player at {@code playerPos}. */
 	public void renderAnimation(WorldRenderContext context, CubeAnimation anim, Vec3d playerPos, Vec3d cameraPos, float yaw, int light) {
@@ -86,14 +112,14 @@ public final class CubeRenderer {
 		for (int i = 0; i < field.cubes.length; i++) {
 			compute(anim, i);
 			float mix = this.scratchMix[0];
-			if (mix > 0.999F) {
+			if (mix > 0.999F || this.scratchSolid[0] >= 0) {
 				continue;
 			}
 			int alpha = translucent ? Math.round((1.0F - mix) * 255.0F) : 255;
 			if (alpha <= 0) {
 				continue;
 			}
-			drawCube(skinConsumer, matrices, this.scratchSize[0], field.cubes[i].skinUv, alpha, light);
+			drawCube(skinConsumer, matrices, this.scratchSize[0], field.cubes[i].skinUv, (alpha << 24) | 0x00FFFFFF, light);
 		}
 
 		// Pass 2: block cubes (slightly enlarged so they envelop the skin cubes while cross-fading).
@@ -113,7 +139,31 @@ public final class CubeRenderer {
 					continue;
 				}
 				float size = this.scratchSize[0] * (translucent ? 1.02F : 1.0F);
-				drawCube(blockConsumer, matrices, size, field.cubes[i].blockUv, alpha, light);
+				drawCube(blockConsumer, matrices, size, field.cubes[i].blockUv, (alpha << 24) | 0x00FFFFFF, light);
+			}
+		}
+
+		// Pass 3: solid-colour cubes (armor voxels, water puddle). Enchantment
+		// glint pulses the brightness of glinting cubes.
+		boolean waterKind = anim.kind == CubeAnimation.Kind.WATER_IN || anim.kind == CubeAnimation.Kind.WATER_OUT;
+		if (waterKind || field.hasSolidCubes) {
+			RenderLayer solidLayer = translucent
+				? RenderLayers.entityTranslucent(whiteTexture())
+				: RenderLayers.entityCutoutNoCull(whiteTexture());
+			VertexConsumer solidConsumer = consumers.getBuffer(solidLayer);
+			float tNow = anim.elapsedSeconds();
+			for (int i = 0; i < field.cubes.length; i++) {
+				compute(anim, i);
+				int argb = this.scratchSolid[0];
+				if (argb < 0) {
+					continue;
+				}
+				CubeFragment cube = field.cubes[i];
+				if (cube.glint) {
+					float pulse = 0.82F + 0.30F * (0.5F + 0.5F * (float) Math.sin(tNow * 4.5F + cube.stagger * 40.0F));
+					argb = scaleRgb(argb, pulse);
+				}
+				drawCube(solidConsumer, matrices, this.scratchSize[0], FULL_UV, argb, light);
 			}
 		}
 
@@ -122,7 +172,14 @@ public final class CubeRenderer {
 
 	private void compute(CubeAnimation anim, int index) {
 		this.scratchQuat.identity();
-		anim.computeTransform(index, this.scratchPos, this.scratchQuat, this.scratchSize, this.scratchMix);
+		anim.computeTransform(index, this.scratchPos, this.scratchQuat, this.scratchSize, this.scratchMix, this.scratchSolid);
+	}
+
+	private static int scaleRgb(int argb, float factor) {
+		int r = Math.min(255, Math.round(((argb >> 16) & 0xFF) * factor));
+		int g = Math.min(255, Math.round(((argb >> 8) & 0xFF) * factor));
+		int b = Math.min(255, Math.round((argb & 0xFF) * factor));
+		return (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
 	}
 
 	/** Renders the settled block form with the game's own block renderer. */
@@ -145,7 +202,7 @@ public final class CubeRenderer {
 		matrices.pop();
 	}
 
-	private void drawCube(VertexConsumer consumer, MatrixStack matrices, float size, float[][] uvs, int alpha, int light) {
+	private void drawCube(VertexConsumer consumer, MatrixStack matrices, float size, float[][] uvs, int argb, int light) {
 		matrices.push();
 		matrices.translate(this.scratchPos.x, this.scratchPos.y, this.scratchPos.z);
 		matrices.multiply(this.scratchQuat);
@@ -153,7 +210,6 @@ public final class CubeRenderer {
 
 		MatrixStack.Entry entry = matrices.peek();
 		org.joml.Matrix4f posMatrix = entry.getPositionMatrix();
-		int argb = (alpha << 24) | 0x00FFFFFF;
 		float half = 0.5F;
 		for (int face = 0; face < 6; face++) {
 			Vector3f normal = FACE_AXES[face][0];

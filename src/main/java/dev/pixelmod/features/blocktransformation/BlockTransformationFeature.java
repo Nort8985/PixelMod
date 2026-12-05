@@ -2,6 +2,7 @@ package dev.pixelmod.features.blocktransformation;
 
 import dev.pixelmod.PixelMod;
 import dev.pixelmod.core.Feature;
+import dev.pixelmod.features.power.PowerFeature;
 import dev.pixelmod.network.Payloads;
 import dev.pixelmod.util.BlockFormHelper;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -89,6 +90,12 @@ public final class BlockTransformationFeature implements Feature {
 			return;
 		}
 		UUID uuid = player.getUuid();
+		// Block disguise is one face of the voxel power: pressing G with the
+		// power off switches the power on first, then transforms.
+		PowerFeature power = PixelMod.core().find(PowerFeature.class);
+		if (power != null && !power.isPowerOn(uuid)) {
+			power.setPower(player, true);
+		}
 		BlockState current = this.transformed.get(uuid);
 		long eventId = nextEventId(uuid);
 
@@ -139,6 +146,26 @@ public final class BlockTransformationFeature implements Feature {
 		if (ServerPlayNetworking.canSend(player, Payloads.TransformState.ID)) {
 			ServerPlayNetworking.send(player, packet);
 		}
+	}
+
+	/**
+	 * Forces the player back to human form (used when the voxel power is
+	 * switched off). Broadcasts a normal reverse-transformation event.
+	 */
+	public void forceHuman(ServerPlayerEntity player) {
+		UUID uuid = player.getUuid();
+		BlockState current = this.transformed.remove(uuid);
+		if (current == null) {
+			return;
+		}
+		broadcast((ServerWorld) player.getEntityWorld(), new Payloads.TransformState(
+			uuid,
+			nextEventId(uuid),
+			Payloads.KIND_TO_HUMAN,
+			Registries.BLOCK.getId(current.getBlock()),
+			1200,
+			this.random.nextLong()
+		));
 	}
 
 	/** Whether the given player is currently transformed (server truth). */

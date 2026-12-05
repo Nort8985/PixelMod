@@ -6,6 +6,9 @@ import net.minecraft.util.math.Vec3d;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Random;
 
 /**
@@ -38,8 +41,19 @@ public final class CubeAnimation {
 	public enum Kind {
 		TO_BLOCK,
 		TO_HUMAN,
-		FALL
+		FALL,
+		/** Steady-state voxel body: skin cubes hover at their body slots with a gentle swirl. */
+		SWARM,
+		/** Skin cubes pour out into a water puddle (see WaterFlow). */
+		WATER_IN,
+		/** Puddle cubes fly back and reform the body. */
+		WATER_OUT,
+		/** Skin cubes arranged as a boat hull with rowing paddles. */
+		BOAT
 	}
+
+	/** Puddle colour the cubes melt into (opaque water blue, ARGB). */
+	private static final int WATER_ARGB = 0xFF2F6FD6;
 
 	private static final float GRAVITY = 11.0F;
 
@@ -61,6 +75,14 @@ public final class CubeAnimation {
 	private final float[] fallAngVel;
 	private final boolean[] displaced;
 	private final float[] returnArc;
+	// --- Water puddle state (player-local targets around the anchor) ---
+	private final Vector3f[] waterTarget;
+	private final float[] waterPhase;
+	private final float[] waterStagger;
+	// --- Boat state (player-local hull slots) ---
+	private final Vector3f[] boatSlot;
+	private final float[] boatPaddle; // 0 = hull, +1 = right paddle, -1 = left paddle
+	private float frameSpeed;
 	private float fallExplode;
 	private float fallHold;
 	private float fallReturn;
@@ -84,11 +106,18 @@ public final class CubeAnimation {
 		this.fallAngVel = new float[count];
 		this.displaced = new boolean[count];
 		this.returnArc = new float[count];
+		this.waterTarget = new Vector3f[count];
+		this.waterPhase = new float[count];
+		this.waterStagger = new float[count];
+		this.boatSlot = new Vector3f[count];
+		this.boatPaddle = new float[count];
 		this.lastUpdateSeconds = 0.0F;
 		for (int i = 0; i < count; i++) {
 			this.fallPos[i] = new Vector3f();
 			this.fallVel[i] = new Vector3f();
 			this.fallReturnFrom[i] = new Vector3f();
+			this.waterTarget[i] = new Vector3f();
+			this.boatSlot[i] = new Vector3f();
 		}
 	}
 
@@ -174,10 +203,118 @@ public final class CubeAnimation {
 
 	/** Whether any cube currently needs alpha blending (texture morph in progress). */
 	public boolean isTranslucentPhase(float t) {
-		if (this.kind == Kind.FALL) {
+		if (this.kind != Kind.TO_BLOCK && this.kind != Kind.TO_HUMAN) {
 			return false;
 		}
 		return t > 0.45F && t < 0.95F;
+	}
+
+	/** Steady-state swarm body (power on, human form). Never finishes. */
+	public static CubeAnimation swarm(CubeField field) {
+		return new CubeAnimation(Kind.SWARM, field, null, 86_400_000, 0L);
+	}
+
+	/** Voxel boat hull built from the player's own cubes. Never finishes. */
+	public static CubeAnimation boat(CubeField field, long seed) {
+		CubeAnimation anim = new CubeAnimation(Kind.BOAT, field, null, 86_400_000, seed);
+		anim.initBoat(seed);
+		return anim;
+	}
+
+	/** Cubes pour out of the body into the simulated puddle cells. */
+	public static CubeAnimation waterIn(CubeField field, List<WaterFlow.Cell> cells, Vec3d anchor, long seed) {
+		CubeAnimation anim = new CubeAnimation(Kind.WATER_IN, field, null, 1700, seed);
+		anim.initWater(cells, anchor, seed);
+		return anim;
+	}
+
+	/** Puddle cubes fly back into the body. */
+	public static CubeAnimation waterOut(CubeField field, List<WaterFlow.Cell> cells, Vec3d anchor, long seed) {
+		CubeAnimation anim = new CubeAnimation(Kind.WATER_OUT, field, null, 1300, seed);
+		anim.initWater(cells, anchor, seed);
+		return anim;
+	}
+
+	/** Supplies the player's horizontal speed (boat paddle rowing). */
+	public void setFrameSpeed(float speed) {
+		this.frameSpeed = speed;
+	}
+
+	private void initWater(List<WaterFlow.Cell> cells, Vec3d anchor, long seed) {
+		Random random = new Random(seed);
+		List<WaterFlow.Cell> shuffled = new ArrayList<>(cells);
+		for (int i = shuffled.size() - 1; i > 0; i--) {
+			Collections.swap(shuffled, i, random.nextInt(i + 1));
+		}
+		int cellCount = Math.max(1, shuffled.size());
+		for (int i = 0; i < this.field.cubes.length; i++) {
+			WaterFlow.Cell cell = shuffled.get(i % cellCount);
+			float jx = (random.nextFloat() - 0.5F) * 0.64F;
+			float jz = (random.nextFloat() - 0.5F) * 0.64F;
+			float jy = random.nextFloat() * 0.05F;
+			this.waterTarget[i].set(
+				(float) (cell.x() + 0.5 + jx - anchor.x),
+				cell.surfaceY() + jy - (float) anchor.y,
+				(float) (cell.z() + 0.5 + jz - anchor.z)
+			);
+			this.waterPhase[i] = cell.x() * 1.7F + cell.z() * 2.3F + random.nextFloat() * 0.6F;
+			this.waterStagger[i] = Math.min(1.0F,
+				cell.order() / (float) cellCount * 0.75F + random.nextFloat() * 0.25F);
+		}
+	}
+
+	private void initBoat(long seed) {
+		List<Vector3f> slots = new ArrayList<>();
+		// Hull floor: 9 rows (z -1.2..1.2) x 4 cols (x -0.45..0.45), tapered bow/stern.
+		for (int r = 0; r < 9; r++) {
+			float z = -1.2F + r * 0.3F;
+			for (int c = 0; c < 4; c++) {
+				float x = -0.45F + c * 0.3F;
+				if ((r == 0 || r == 8) && (c == 0 || c == 3)) {
+					continue;
+				}
+				slots.add(new Vector3f(x, 0.16F, z));
+			}
+		}
+		// Side walls and gunwale rim.
+		for (int r = 0; r < 8; r++) {
+			float z = -1.05F + r * 0.3F;
+			slots.add(new Vector3f(-0.55F, 0.40F, z));
+			slots.add(new Vector3f(0.55F, 0.40F, z));
+			slots.add(new Vector3f(-0.55F, 0.60F, z));
+			slots.add(new Vector3f(0.55F, 0.60F, z));
+		}
+		// Bow and stern walls.
+		for (int c = 0; c < 4; c++) {
+			float x = -0.45F + c * 0.3F;
+			slots.add(new Vector3f(x, 0.40F, -1.22F));
+			slots.add(new Vector3f(x, 0.40F, 1.22F));
+		}
+		slots.add(new Vector3f(-0.15F, 0.58F, -1.22F));
+		slots.add(new Vector3f(0.15F, 0.58F, -1.22F));
+		slots.add(new Vector3f(-0.15F, 0.58F, 1.22F));
+		slots.add(new Vector3f(0.15F, 0.58F, 1.22F));
+		// Seats.
+		for (float z : new float[]{-0.45F, 0.3F}) {
+			for (float x : new float[]{-0.3F, 0.0F, 0.3F}) {
+				slots.add(new Vector3f(x, 0.38F, z));
+			}
+		}
+
+		Random random = new Random(seed);
+		int count = this.field.cubes.length;
+		for (int i = 0; i < count; i++) {
+			Vector3f slot = slots.get(i % slots.size());
+			this.boatSlot[i].set(slot).add(
+				(random.nextFloat() - 0.5F) * 0.07F,
+				(random.nextFloat() - 0.5F) * 0.03F,
+				(random.nextFloat() - 0.5F) * 0.07F
+			);
+		}
+		if (count >= 2) {
+			this.boatPaddle[count - 1] = 1.0F;
+			this.boatPaddle[count - 2] = -1.0F;
+		}
 	}
 
 	/** World landing anchor for FALL animations (feet position at landing). */
@@ -244,11 +381,26 @@ public final class CubeAnimation {
 	 * @param outQuat      receives the cube orientation
 	 * @param outSize      one-element array receiving the cube edge length
 	 * @param outBlockMix  one-element array receiving 0 = pure skin, 1 = pure block texture
+	 * @param outSolidColor one-element array receiving the solid ARGB colour,
+	 *                      or -1 when the cube is textured
 	 */
-	public void computeTransform(int index, Vector3f outPos, Quaternionf outQuat, float[] outSize, float[] outBlockMix) {
+	public void computeTransform(int index, Vector3f outPos, Quaternionf outQuat, float[] outSize, float[] outBlockMix, int[] outSolidColor) {
 		CubeFragment cube = this.field.cubes[index];
+		outSolidColor[0] = cube.solidColor;
 		if (this.kind == Kind.FALL) {
 			computeFallTransform(index, cube, outPos, outQuat, outSize, outBlockMix);
+			return;
+		}
+		if (this.kind == Kind.SWARM) {
+			computeSwarmTransform(cube, outPos, outQuat, outSize, outBlockMix);
+			return;
+		}
+		if (this.kind == Kind.BOAT) {
+			computeBoatTransform(index, outPos, outQuat, outSize, outBlockMix);
+			return;
+		}
+		if (this.kind == Kind.WATER_IN || this.kind == Kind.WATER_OUT) {
+			computeWaterTransform(index, cube, outPos, outQuat, outSize, outBlockMix, outSolidColor);
 			return;
 		}
 
@@ -287,6 +439,73 @@ public final class CubeAnimation {
 		// Stage 3: texture morph.
 		float morph = Easing.smoothstep(t, 0.55F + 0.12F * s, 0.85F + 0.10F * s);
 		outBlockMix[0] = toBlock ? morph : 1.0F - morph;
+	}
+
+	private void computeSwarmTransform(CubeFragment cube, Vector3f outPos, Quaternionf outQuat, float[] outSize, float[] outBlockMix) {
+		float t = elapsedSeconds();
+		float wobble = 0.018F + 0.014F * (float) Math.sin(t * 2.1F + cube.stagger * 12.56F);
+		outPos.set(cube.skinPos).fma(wobble, cube.explodeDir);
+		outPos.y += (float) Math.sin(t * 1.6F + cube.stagger * 9.0F) * 0.012F;
+		outQuat.rotateAxis(
+			(float) Math.sin(t * 0.8F + cube.stagger * 20.0F) * 0.10F,
+			cube.spinAxis.x(), cube.spinAxis.y(), cube.spinAxis.z());
+		outSize[0] = cube.skinSize * (1.0F + 0.03F * (float) Math.sin(t * 2.1F + cube.stagger * 12.56F));
+		outBlockMix[0] = 0.0F;
+	}
+
+	private void computeBoatTransform(int index, Vector3f outPos, Quaternionf outQuat, float[] outSize, float[] outBlockMix) {
+		CubeFragment cube = this.field.cubes[index];
+		float paddle = this.boatPaddle[index];
+		if (paddle != 0.0F) {
+			// Paddles row in a fore-aft circle, faster the quicker the boat moves.
+			float angle = elapsedSeconds() * (0.6F + this.frameSpeed * 4.0F) * (float) Math.PI;
+			float radius = 0.17F;
+			outPos.set(
+				paddle * 0.98F,
+				0.34F + (float) Math.sin(angle) * radius,
+				0.05F + (float) Math.cos(angle) * radius
+			);
+			outQuat.rotateAxis(angle, 1.0F, 0.0F, 0.0F);
+			outSize[0] = 0.2F;
+		} else {
+			outPos.set(this.boatSlot[index]);
+			outPos.y += (float) Math.sin(elapsedSeconds() * 1.8F + cube.stagger * 6.28F) * 0.008F;
+			outSize[0] = Math.min(0.24F, Math.max(0.13F, cube.skinSize * 1.7F));
+		}
+		outBlockMix[0] = 0.0F;
+	}
+
+	private void computeWaterTransform(int index, CubeFragment cube, Vector3f outPos, Quaternionf outQuat, float[] outSize, float[] outBlockMix, int[] outSolidColor) {
+		boolean pouringIn = this.kind == Kind.WATER_IN;
+		float t = progress();
+		float s = this.waterStagger[index];
+		float start = s * 0.35F;
+		float end = 0.55F + s * 0.35F;
+		float p = Easing.easeInOutCubic((t - start) / (end - start));
+		Vector3f from = pouringIn ? cube.skinPos : this.waterTarget[index];
+		Vector3f to = pouringIn ? this.waterTarget[index] : cube.skinPos;
+		outPos.set(from).lerp(to, p);
+		outPos.y += (float) Math.sin(p * Math.PI) * 0.18F;
+
+		float morph = Easing.smoothstep(t, 0.4F, 0.8F);
+		float water = pouringIn ? morph : 1.0F - morph;
+		if (water > 0.85F) {
+			// Gentle ripple once the puddle has settled.
+			outPos.y += (float) Math.sin(elapsedSeconds() * 2.6F + this.waterPhase[index]) * 0.01F;
+		}
+		outSize[0] = cube.skinSize * 1.2F * (1.0F - 0.5F * water);
+		outBlockMix[0] = water;
+		if (water > 0.03F) {
+			outSolidColor[0] = lerpColorRgb(cube.avgColor, WATER_ARGB, water);
+		}
+	}
+
+	/** Blends two ARGB colours by RGB (alpha forced opaque — used for solid cubes). */
+	private static int lerpColorRgb(int a, int b, float t) {
+		int r = (int) (((a >> 16) & 0xFF) + (((b >> 16) & 0xFF) - ((a >> 16) & 0xFF)) * t);
+		int g = (int) (((a >> 8) & 0xFF) + (((b >> 8) & 0xFF) - ((a >> 8) & 0xFF)) * t);
+		int bl = (int) ((a & 0xFF) + ((b & 0xFF) - (a & 0xFF)) * t);
+		return 0xFF000000 | (r << 16) | (g << 8) | bl;
 	}
 
 	private void computeFallTransform(int index, CubeFragment cube, Vector3f outPos, Quaternionf outQuat, float[] outSize, float[] outBlockMix) {

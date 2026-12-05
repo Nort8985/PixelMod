@@ -44,9 +44,9 @@ public final class SkinCubeFactory {
 	public static CubeField generate(AbstractClientPlayerEntity player, int cellPx) {
 		Identifier skinTexture = player.getSkin().body().texturePath();
 		boolean slim = player.getSkin().model() == PlayerSkinType.SLIM;
-		int[] texSize = detectTextureSize(skinTexture);
-		int texW = texSize[0];
-		int texH = texSize[1];
+		NativeImage image = skinImage(skinTexture);
+		int texW = image != null ? image.getWidth() : 64;
+		int texH = image != null ? image.getHeight() : 64;
 		boolean classic = texH <= 32;
 
 		List<Part> parts = parts(slim, classic);
@@ -56,7 +56,7 @@ public final class SkinCubeFactory {
 		Random random = new Random(player.getUuid().hashCode() * 31L + cellPx);
 
 		for (Part part : parts) {
-			addPartCubes(part, cellPx, texW, texH, random, cubes);
+			addPartCubes(part, cellPx, texW, texH, random, image, cubes);
 		}
 
 		assignBlockGrid(cubes);
@@ -103,7 +103,7 @@ public final class SkinCubeFactory {
 	private record FaceDef(int face, Vector3f normal, Vector3f uAxis, Vector3f vAxis, int regionX, int regionY, int regionW, int regionH) {
 	}
 
-	private static void addPartCubes(Part part, int cellPx, int texW, int texH, Random random, List<CubeFragment> out) {
+	private static void addPartCubes(Part part, int cellPx, int texW, int texH, Random random, NativeImage image, List<CubeFragment> out) {
 		int ox = part.uvX();
 		int oy = part.uvY();
 		int w = part.sizeX();
@@ -188,6 +188,19 @@ public final class SkinCubeFactory {
 						vBottom = face.regionY() + (b + 1) * cellV;
 					}
 					fillSkinUvs(cube, face, u0, vTop, u1, vBottom, texW, texH);
+					if (image != null) {
+						// Sample the cell's centre texel as this cube's average colour
+						// (used when the cube melts into a solid colour, e.g. water).
+						// NativeImage packs colours ABGR; the renderer wants ARGB.
+						int cx = Math.max(0, Math.min(texW - 1, (int) ((u0 + u1) * 0.5F)));
+						int cy = Math.max(0, Math.min(texH - 1, (int) ((vTop + vBottom) * 0.5F)));
+						int abgr = image.getColor(cx, cy);
+						int a = (abgr >>> 24) & 0xFF;
+						int b = (abgr >>> 16) & 0xFF;
+						int g = (abgr >>> 8) & 0xFF;
+						int r = abgr & 0xFF;
+						cube.avgColor = (a << 24) | (r << 16) | (g << 8) | b;
+					}
 					out.add(cube);
 				}
 			}
@@ -278,19 +291,16 @@ public final class SkinCubeFactory {
 		}
 	}
 
-	/** Best-effort texture size detection (for HD skins and 64x32 classics); defaults to 64x64. */
-	private static int[] detectTextureSize(Identifier textureId) {
+	/** Best-effort access to the uploaded skin image (for HD skins and 64x32 classics). */
+	private static NativeImage skinImage(Identifier textureId) {
 		try {
 			var texture = MinecraftClient.getInstance().getTextureManager().getTexture(textureId);
 			if (texture instanceof NativeImageBackedTexture backed) {
-				NativeImage image = backed.getImage();
-				if (image != null) {
-					return new int[]{image.getWidth(), image.getHeight()};
-				}
+				return backed.getImage();
 			}
 		} catch (Throwable ignored) {
-			// Fall through to the standard size.
+			// Fall through to defaults.
 		}
-		return new int[]{64, 64};
+		return null;
 	}
 }
