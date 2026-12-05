@@ -230,9 +230,10 @@ public final class ClientVisualManager {
 		this.lastFrameNanos = now;
 
 		float tickDelta = client.getRenderTickCounter().getTickProgress(false);
-		Vec3d cameraPos = client.getCameraEntity() != null
-			? client.getCameraEntity().getCameraPosVec(tickDelta)
-			: client.player.getCameraPosVec(tickDelta);
+		// Real render-camera position (third person included). Using the player
+		// eye position here would offset the cubes by the camera distance and
+		// make them swim around the camera orbit in third person.
+		Vec3d cameraPos = client.gameRenderer.getCamera().getCameraPos();
 		boolean firstPerson = client.options.getPerspective().isFirstPerson();
 
 		for (Map.Entry<UUID, Visual> entry : this.visuals.entrySet()) {
