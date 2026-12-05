@@ -376,8 +376,8 @@ public final class ClientVisualManager {
 		for (int i = 0; i < 26; i++) {
 			double angle = (i / 26.0) * Math.PI * 2.0;
 			double y = 0.15 + (i % 5) * 0.22;
-			client.world.addParticle(
-				ParticleTypes.END_ROD, false, false,
+			client.particleManager.addParticle(
+				ParticleTypes.END_ROD,
 				pos.x + Math.cos(angle) * 0.55, pos.y + y, pos.z + Math.sin(angle) * 0.55,
 				Math.cos(angle) * 0.35, 0.45, Math.sin(angle) * 0.35
 			);

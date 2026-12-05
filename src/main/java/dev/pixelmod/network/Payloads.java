@@ -2,7 +2,7 @@ package dev.pixelmod.network;
 
 import dev.pixelmod.PixelMod;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.util.Identifier;
@@ -37,7 +37,7 @@ public final class Payloads {
 		public static final CustomPayload.Id<ToggleRequest> ID =
 			new CustomPayload.Id<>(Identifier.of(PixelMod.MOD_ID, "toggle_request"));
 
-		public static final PacketCodec<RegistryFriendlyByteBuf, ToggleRequest> CODEC = CustomPayload.codecOf(
+		public static final PacketCodec<RegistryByteBuf, ToggleRequest> CODEC = CustomPayload.codecOf(
 			(value, buf) -> {
 				buf.writeVarInt(value.toBlockMs);
 				buf.writeVarInt(value.toHumanMs);
@@ -45,7 +45,7 @@ public final class Payloads {
 			buf -> new ToggleRequest(buf.readVarInt(), buf.readVarInt())
 		);
 
-		public static final CustomPayload.Type<RegistryFriendlyByteBuf, ToggleRequest> TYPE = new CustomPayload.Type<>(ID, CODEC);
+		public static final CustomPayload.Type<RegistryByteBuf, ToggleRequest> TYPE = new CustomPayload.Type<>(ID, CODEC);
 
 		@Override
 		public CustomPayload.Id<? extends ToggleRequest> getId() {
@@ -75,7 +75,7 @@ public final class Payloads {
 		public static final CustomPayload.Id<TransformState> ID =
 			new CustomPayload.Id<>(Identifier.of(PixelMod.MOD_ID, "transform_state"));
 
-		public static final PacketCodec<RegistryFriendlyByteBuf, TransformState> CODEC = CustomPayload.codecOf(
+		public static final PacketCodec<RegistryByteBuf, TransformState> CODEC = CustomPayload.codecOf(
 			(value, buf) -> {
 				buf.writeUuid(value.player);
 				buf.writeLong(value.eventId);
@@ -97,7 +97,7 @@ public final class Payloads {
 			)
 		);
 
-		public static final CustomPayload.Type<RegistryFriendlyByteBuf, TransformState> TYPE = new CustomPayload.Type<>(ID, CODEC);
+		public static final CustomPayload.Type<RegistryByteBuf, TransformState> TYPE = new CustomPayload.Type<>(ID, CODEC);
 
 		@Override
 		public CustomPayload.Id<? extends TransformState> getId() {
@@ -123,7 +123,7 @@ public final class Payloads {
 		public static final CustomPayload.Id<FallDisintegrate> ID =
 			new CustomPayload.Id<>(Identifier.of(PixelMod.MOD_ID, "fall_disintegrate"));
 
-		public static final PacketCodec<RegistryFriendlyByteBuf, FallDisintegrate> CODEC = CustomPayload.codecOf(
+		public static final PacketCodec<RegistryByteBuf, FallDisintegrate> CODEC = CustomPayload.codecOf(
 			(value, buf) -> {
 				buf.writeUuid(value.player);
 				buf.writeLong(value.eventId);
@@ -138,7 +138,7 @@ public final class Payloads {
 			)
 		);
 
-		public static final CustomPayload.Type<RegistryFriendlyByteBuf, FallDisintegrate> TYPE = new CustomPayload.Type<>(ID, CODEC);
+		public static final CustomPayload.Type<RegistryByteBuf, FallDisintegrate> TYPE = new CustomPayload.Type<>(ID, CODEC);
 
 		@Override
 		public CustomPayload.Id<? extends FallDisintegrate> getId() {
