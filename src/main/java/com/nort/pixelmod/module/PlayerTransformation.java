@@ -8,13 +8,8 @@ import com.nort.pixelmod.net.PixelModNetworking;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityDimensions;
-import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
 import net.minecraft.item.BlockItem;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -55,6 +50,9 @@ public final class PlayerTransformation {
         if (action.requiresAbility() && !pixels.isAbilityEnabled() && current == PixelForm.HUMAN) {
             return false;
         }
+        if (!action.accepts(current)) {
+            return false;
+        }
         boolean ok = switch (action) {
             case TOGGLE_ABILITY -> toggleAbility(player, pixels, current);
             case TOGGLE_PUDDLE -> togglePuddle(player, pixels, current);
@@ -90,8 +88,12 @@ public final class PlayerTransformation {
         if (current == PixelForm.PUDDLE) {
             return transform(player, pixels, PixelForm.VOXEL);
         }
-        if (player.getWorld().getRegistryKey() == World.NETHER) {
+        if (player.getEntityWorld().getRegistryKey() == World.NETHER) {
             player.sendMessage(net.minecraft.text.Text.translatable("message.pixelmod.no_nether"), true);
+            return false;
+        }
+        if (!WaterTransformation.hasWaterBucket(player)) {
+            player.sendMessage(net.minecraft.text.Text.translatable("message.pixelmod.need_bucket"), true);
             return false;
         }
         return transform(player, pixels, PixelForm.PUDDLE);
@@ -121,7 +123,7 @@ public final class PlayerTransformation {
         }
         FormData data = FormData.of(PixelForm.BLOCK);
         Vec3d pos = player.getPos();
-        Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getWorld(), pos, PlayerPhysics.BLOCK_DIMENSIONS, 2);
+        Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getEntityWorld(), pos, PlayerPhysics.BLOCK_DIMENSIONS, 2);
         if (safe.isEmpty()) {
             return false;
         }
@@ -139,7 +141,7 @@ public final class PlayerTransformation {
     }
 
     private static boolean surface(ServerPlayerEntity player, PlayerPixels pixels) {
-        if (player.getWorld().getRegistryKey() == World.NETHER) {
+        if (player.getEntityWorld().getRegistryKey() == World.NETHER) {
             return false;
         }
         if (!player.isTouchingWater()) {
@@ -167,8 +169,8 @@ public final class PlayerTransformation {
             return false;
         }
         // Validate the new hitbox BEFORE committing the form.
-        EntityDimensions dimensions = PlayerPhysics.mobDimensions(player.getWorld(), data).orElse(PlayerPhysics.VOXEL_DIMENSIONS);
-        Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getWorld(), player.getPos(), dimensions, 4);
+        EntityDimensions dimensions = PlayerPhysics.mobDimensions(player.getEntityWorld(), data).orElse(PlayerPhysics.VOXEL_DIMENSIONS);
+        Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getEntityWorld(), player.getPos(), dimensions, 4);
         if (safe.isEmpty()) {
             player.sendMessage(net.minecraft.text.Text.translatable("message.pixelmod.no_space"), true);
             return false;
@@ -192,10 +194,10 @@ public final class PlayerTransformation {
         if (current == target) {
             return false;
         }
-        EntityDimensions dimensions = PlayerPhysics.dimensionsFor(player.getWorld(), FormData.of(target));
+        EntityDimensions dimensions = PlayerPhysics.dimensionsFor(player.getEntityWorld(), FormData.of(target));
         if (dimensions.width() > player.getWidth() || dimensions.height() > player.getHeight()) {
             // Growing: must not embed the player in blocks.
-            Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getWorld(), player.getPos(), dimensions, 3);
+            Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getEntityWorld(), player.getPos(), dimensions, 3);
             if (safe.isEmpty()) {
                 player.sendMessage(net.minecraft.text.Text.translatable("message.pixelmod.no_space"), true);
                 return false;
@@ -214,11 +216,8 @@ public final class PlayerTransformation {
         pixels.setForm(data);
         pixels.setDissolveTicks(DISSOLVE_TICKS);
         applyFormEffects(player, pixels, target);
-        if (target == PixelForm.HUMAN) {
-            PlayerPhysics.applyDimensions(player, true);
-        } else {
-            PlayerPhysics.applyDimensions(player, true);
-        }
+        // The hitbox comes from LivingEntityDimensionsMixin; recalculating applies it immediately.
+        player.calculateDimensions();
         return true;
     }
 
@@ -251,7 +250,7 @@ public final class PlayerTransformation {
         }
         // Water: land on the surface -> automatic boat form.
         if ((form == PixelForm.VOXEL || form == PixelForm.SLIME) && player.isTouchingWater()) {
-            if (player.getWorld().getRegistryKey() != World.NETHER) {
+            if (player.getEntityWorld().getRegistryKey() != World.NETHER) {
                 transform(player, pixels, PixelForm.BOAT);
                 PixelModNetworking.broadcast(player);
             }

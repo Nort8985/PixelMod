@@ -1,7 +1,11 @@
 accessWidener	v2	named
 
-# Read-only access to already-uploaded texture images (voxelizer input)
+# Read-only access to the already-uploaded texture image the voxelizer samples.
 accessible	method	net/minecraft/client/texture/NativeImageBackedTexture	getImage	()Lcom/mojang/blaze3d/platform/NativeImage;
 
-# The voxelizer needs the cuboid list of a model part
-accessible	field	net/minecraft/client/model/ModelPart	cuboids	Ljava/util/List;
+# The trim overlay is sampled straight out of the armor-trim atlas sprite.
+accessible	method	net/minecraft/client/texture/SpriteContents	getImage	()Lcom/mojang/blaze3d/platform/NativeImage;
+
+# EquipmentModelLoader is created by MinecraftClient and owned by EntityRenderManager:
+# the voxelizer needs it to resolve armor layers exactly like vanilla does.
+accessible	field	net/minecraft/client/render/entity/EntityRenderManager	equipmentModelLoader	Lnet/minecraft/client/render/entity/equipment/EquipmentModelLoader;

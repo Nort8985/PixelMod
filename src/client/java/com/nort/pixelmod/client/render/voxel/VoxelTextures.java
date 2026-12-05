@@ -8,41 +8,39 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Cached {@link RenderLayer} factories for voxel textures.
+ * Cached {@link RenderLayer} factories.
  *
- * <p>Everything renders through vanilla entity render types, which keeps lighting, fog,
- * the enchantment glint and Iris/shader-pack integration identical to normal entities.</p>
+ * <p>All layers are vanilla entity render types, which keeps lighting, fog, the enchantment glint
+ * and Iris/other shader packs working exactly as for vanilla entities. The vanilla factories are
+ * memoised per identifier already, the extra cache here only avoids repeated map lookups in the
+ * per-frame draw path.</p>
  */
 public final class VoxelTextures {
     private static final Map<Identifier, RenderLayer> CUTOUT = new ConcurrentHashMap<>();
     private static final Map<Identifier, RenderLayer> TRANSLUCENT = new ConcurrentHashMap<>();
-    private static final Map<Identifier, RenderLayer> EMISSIVE = new ConcurrentHashMap<>();
+    private static final Map<Identifier, RenderLayer> ARMOR = new ConcurrentHashMap<>();
 
     private VoxelTextures() {
     }
 
-    /** Cutout layer with outline support (matches the vanilla player model). */
+    /** Alpha-tested layer with outline support (player skins). */
     public static RenderLayer cutout(Identifier texture) {
         return CUTOUT.computeIfAbsent(texture, id -> RenderLayers.entityCutoutNoCull(id, true));
     }
 
-    /** Translucent layer, used for water, glint overlays and fading dissolve. */
+    /** Alpha-blended layer used for water, glint and the dissolve fade. */
     public static RenderLayer translucent(Identifier texture) {
         return TRANSLUCENT.computeIfAbsent(texture, id -> RenderLayers.entityTranslucent(id, true));
     }
 
-    /** Emissive translucent layer for eyes / glint. */
-    public static RenderLayer emissive(Identifier texture) {
-        return EMISSIVE.computeIfAbsent(texture, id -> RenderLayers.entityTranslucentEmissive(id, true));
-    }
-
+    /** Armor layer (alpha tested, no back-face culling, no outline). */
     public static RenderLayer armor(Identifier texture) {
-        return RenderLayers.armorCutoutNoCull(texture);
+        return ARMOR.computeIfAbsent(texture, RenderLayers::armorCutoutNoCull);
     }
 
     public static void clear() {
         CUTOUT.clear();
         TRANSLUCENT.clear();
-        EMISSIVE.clear();
+        ARMOR.clear();
     }
 }

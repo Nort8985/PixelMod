@@ -5,6 +5,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.texture.AbstractTexture;
 import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Direction;
@@ -13,25 +14,28 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * Core voxelizer.
+ * Converts vanilla {@link ModelPart} trees into {@link VoxelModel}s.
  *
- * <p>Given any vanilla {@link ModelPart} tree and a skin-like texture, this produces the exact set
- * of voxels describing the model. Because it reads the <em>real</em> cuboids and the <em>real</em>
- * texture UV rectangles, it works with every skin, armor type, trim, glint overlay and any mob
- * that uses a standard model — nothing is hard-coded per skin.</p>
+ * <p>The builder reads the <em>real</em> cuboids of the model (so every skin, slim/wide variant,
+ * armor model, trim cut-out and mob model works without a single hard-coded rectangle) and samples
+ * the <em>real</em> texture texels, so custom skins, dyed leather and trim patterns come out
+ * exactly as vanilla draws them.</p>
+ *
+ * <p>Resolution: a body part's quad is divided into one voxel per model unit (1/16 block), which
+ * yields ~1200 voxels for a player skin — a good balance between "looks like a swarm of blocks"
+ * and vertex count. Every voxel keeps the UV of the texel it sampled, so the texture is reproduced
+ * without any atlas baking.</p>
  */
 public final class VoxelModelBuilder {
+
     private VoxelModelBuilder() {
     }
 
-    /**
-     * Reads a texture the game has already loaded into a {@link NativeImage}.
-     *
-     * @return null when the texture is not loaded yet (caller retries next tick)
-     */
+    /** Reads the CPU-side image of an already-uploaded texture, or null when unavailable. */
     public static NativeImage readTexture(Identifier id) {
         if (id == null) {
             return null;
@@ -42,81 +46,143 @@ public final class VoxelModelBuilder {
         } catch (Throwable ignored) {
             return null;
         }
-        if (texture == null) {
-            return null;
-        }
-        // NativeImageBackedTexture keeps the original CPU image: exact, no GPU readback needed.
-        if (texture instanceof NativeImageBackedTexture backed) {
-            return backed.getImage();
-        }
-        return null;
+        return texture instanceof NativeImageBackedTexture backed ? backed.getImage() : null;
     }
 
     /**
-     * Collects the voxels of a model part tree.
+     * Builds every pass of a body and packs it into a {@link VoxelModel}.
      *
-     * @param root     model root part (transforms of the whole tree are applied)
-     * @param texture  skin-like texture
-     * @param tint     ARGB tint applied to every texel (0xFFFFFFFF = none)
-     * @param texScale texture edge in pixels (64 for player skins)
-     * @param max      voxel budget for this pass
-     * @param out      collection to append to
-     * @return number of voxels appended
+     * @param passes passes whose geometry is collected; voxels are appended in pass order
      */
-    public static int collect(ModelPart root, NativeImage texture, int tint, int texScale, int max, List<VoxelSample> out) {
-        int start = out.size();
-        int[] budget = {max};
-        root.forEachCuboid(new MatrixStack(), (entry, path, index, cuboid) -> {
-            if (budget[0] <= 0) {
-                return;
-            }
-            budget[0] -= appendCuboid(cuboid, entry.getPositionMatrix(), texture, tint, texScale, budget[0], out);
-        });
-        return out.size() - start;
-    }
-
-    /**
-     * Converts one cuboid into voxels.
-     *
-     * @return voxels appended
-     */
-    public static int appendCuboid(ModelPart.Cuboid cuboid, Matrix4f matrix, NativeImage texture, int tint,
-                                   int texScale, int budget, List<VoxelSample> out) {
-        float voxelSize = 1.0F / 16.0F;
-        int start = out.size();
-        for (ModelPart.Quad quad : cuboid.sides) {
-            Direction direction = directionOf(quad);
-            if (direction == null) {
+    public static VoxelModel build(List<PassSource> passes) {
+        List<VoxelSample> voxels = new ArrayList<>();
+        List<VoxelModel.Pass> layers = new ArrayList<>(passes.size());
+        for (PassSource source : passes) {
+            int index = layers.size();
+            int made = source.collect(index, voxels);
+            if (made == 0) {
                 continue;
             }
-            ModelPart.Vertex[] verts = quad.vertices;
-            ModelPart.Vertex a = verts[0];
-            ModelPart.Vertex b = verts[1];
-            ModelPart.Vertex c = verts[2];
-            ModelPart.Vertex d = verts[3];
-            for (int ty = 0; ty < 16; ty++) {
-                for (int tx = 0; tx < 16; tx++) {
+            layers.add(new VoxelModel.Pass(source.layer, source.glint, source.texture));
+        }
+        if (voxels.isEmpty()) {
+            return VoxelModel.EMPTY;
+        }
+        return new VoxelModel(List.copyOf(voxels), List.copyOf(layers), voxels.size(),
+                bounds(voxels), buildCull(voxels, layers.size()));
+    }
+
+    /**
+     * One pass to collect: a model root, the image to sample and the layer it is drawn with.
+     *
+     * @param root    model root (part transforms applied by {@code forEachCuboid})
+     * @param image   sampled image, or null for a flat pass
+     * @param texW    sampling width in pixels (texture width, or sprite width for atlas sprites)
+     * @param texH    sampling height in pixels
+     * @param atlasU  U offset for atlas sprites (0 for ordinary textures)
+     * @param atlasV  V offset for atlas sprites (0 for ordinary textures)
+     * @param atlasW  atlas width in pixels (== texW for ordinary textures)
+     * @param atlasH  atlas height in pixels (== texH for ordinary textures)
+     * @param tint    ARGB tint multiplied into every texel
+     * @param budget  voxel budget of this pass
+     * @param scale   per-axis scale applied to the collected model space
+     */
+    public record PassSource(ModelPart root, NativeImage image, int texW, int texH,
+                             int atlasU, int atlasV, int atlasW, int atlasH,
+                             int tint, int budget, Vector3fc scale,
+                             net.minecraft.client.render.RenderLayer layer, boolean glint,
+                             Identifier texture) {
+
+        public static PassSource of(ModelPart root, NativeImage image, int tint, int budget,
+                                    net.minecraft.client.render.RenderLayer layer, boolean glint,
+                                    Identifier texture) {
+            int w = image == null ? 64 : image.getWidth();
+            int h = image == null ? 64 : image.getHeight();
+            return new PassSource(root, image, w, h, 0, 0, w, h, tint, budget,
+                    new Vector3f(1, 1, 1), layer, glint, texture);
+        }
+
+        public static PassSource sprite(ModelPart root, Sprite sprite, int tint, int budget,
+                                        net.minecraft.client.render.RenderLayer layer, Identifier texture) {
+            NativeImage image = sprite.getContents().getImage();
+            int spriteW = sprite.getContents().getWidth();
+            int spriteH = sprite.getContents().getHeight();
+            int atlasW = image == null ? spriteW : image.getWidth();
+            int atlasH = image == null ? spriteH : image.getHeight();
+            int u = Math.round(sprite.getMinU() * atlasW);
+            int v = Math.round(sprite.getMinV() * atlasH);
+            return new PassSource(root, image, spriteW, spriteH, u, v, atlasW, atlasH, tint, budget,
+                    new Vector3f(1, 1, 1), layer, false, texture);
+        }
+
+        public int collect(int layerIndex, List<VoxelSample> out) {
+            if (root == null) {
+                return 0;
+            }
+            int start = out.size();
+            root.forEachCuboid(new MatrixStack(), (entry, path, index, cuboid) -> {
+                if (out.size() - start >= budget) {
+                    return;
+                }
+                appendCuboid(cuboid, entry.getPositionMatrix(), this, layerIndex,
+                        budget - (out.size() - start), out);
+            });
+            return out.size() - start;
+        }
+    }
+
+    private static void appendCuboid(ModelPart.Cuboid cuboid, Matrix4f matrix, PassSource source,
+                                     int layerIndex, int budget, List<VoxelSample> out) {
+        int start = out.size();
+        float unit = 1.0F / 16.0F;
+        for (ModelPart.Quad quad : cuboid.sides) {
+            if (out.size() - start >= budget) {
+                return;
+            }
+            ModelPart.Vertex[] v = quad.vertices;
+            float minU = Math.min(Math.min(v[0].u(), v[1].u()), Math.min(v[2].u(), v[3].u()));
+            float maxU = Math.max(Math.max(v[0].u(), v[1].u()), Math.max(v[2].u(), v[3].u()));
+            float minV = Math.min(Math.min(v[0].v(), v[1].v()), Math.min(v[2].v(), v[3].v()));
+            float maxV = Math.max(Math.max(v[0].v(), v[1].v()), Math.max(v[2].v(), v[3].v()));
+            // One voxel per model unit; the quad covers (maxU-minU)*texW units horizontally.
+            int stepsU = clamp(Math.round((maxU - minU) * source.texW), 1, 16);
+            int stepsV = clamp(Math.round((maxV - minV) * source.texH), 1, 16);
+            for (int sy = 0; sy < stepsV; sy++) {
+                for (int sx = 0; sx < stepsU; sx++) {
                     if (out.size() - start >= budget) {
-                        return out.size() - start;
+                        return;
                     }
-                    float fx = (tx + 0.5F) / 16.0F;
-                    float fy = (ty + 0.5F) / 16.0F;
-                    float px = bilinear(a.x(), b.x(), c.x(), d.x(), fx, fy) / 16.0F;
-                    float py = bilinear(a.y(), b.y(), c.y(), d.y(), fx, fy) / 16.0F;
-                    float pz = bilinear(a.z(), b.z(), c.z(), d.z(), fx, fy) / 16.0F;
-                    float u = bilinear(a.u(), b.u(), c.u(), d.u(), fx, fy);
-                    float v = bilinear(a.v(), b.v(), c.v(), d.v(), fx, fy);
-                    int color = sample(texture, Math.round(u * texScale), Math.round(v * texScale), tint);
-                    if ((color >>> 24) == 0) {
+                    float fu = (sx + 0.5F) / stepsU;
+                    float fv = (sy + 0.5F) / stepsV;
+                    float px = bilinear(v[0].x(), v[1].x(), v[2].x(), v[3].x(), fu, fv) * unit;
+                    float py = bilinear(v[0].y(), v[1].y(), v[2].y(), v[3].y(), fu, fv) * unit;
+                    float pz = bilinear(v[0].z(), v[1].z(), v[2].z(), v[3].z(), fu, fv) * unit;
+                    float tu = bilinear(v[0].u(), v[1].u(), v[2].u(), v[3].u(), fu, fv);
+                    float tv = bilinear(v[0].v(), v[1].v(), v[2].v(), v[3].v(), fu, fv);
+                    // Texel inside the sprite, then converted to atlas pixels.
+                    int tx = clamp(Math.round(tu * source.texW - 0.5F), 0, source.texW - 1);
+                    int ty = clamp(Math.round(tv * source.texH - 0.5F), 0, source.texH - 1);
+                    int color = samplePixel(source.image, source.atlasW, source.atlasH,
+                            source.atlasU + tx, source.atlasV + ty, source.tint);
+                    if ((color >>> 24) < 8) {
                         continue;
                     }
-                    Vector3f transformed = matrix.transformPosition(px, py, pz, new Vector3f());
-                    out.add(new VoxelSample(transformed.x, transformed.y, transformed.z, voxelSize,
-                            u, v, u + 1.0F / texScale, v + 1.0F / texScale, color, 0, start + out.size()));
+                    Vector3f p = matrix.transformPosition(
+                            px * source.scale.x(), py * source.scale.y(), pz * source.scale.z(), new Vector3f());
+                    float size = unit;
+                    out.add(new VoxelSample(p.x, p.y + size * 0.5F, p.z, size,
+                            (source.atlasU + tx) / (float) source.atlasW,
+                            (source.atlasV + ty) / (float) source.atlasH,
+                            (source.atlasU + tx + 1) / (float) source.atlasW,
+                            (source.atlasV + ty + 1) / (float) source.atlasH,
+                            color, layerIndex, out.size()));
                 }
             }
         }
-        return out.size() - start;
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private static float bilinear(float a, float b, float c, float d, float fx, float fy) {
@@ -125,13 +191,12 @@ public final class VoxelModelBuilder {
         return top + (bottom - top) * fy;
     }
 
-    private static int sample(NativeImage image, int x, int y, int tint) {
+    public static int samplePixel(NativeImage image, int width, int height, int x, int y, int tint) {
         if (image == null) {
-            int base = tint == 0 ? 0xFFFFFFFF : tint;
-            return base;
+            return tint == 0 ? 0xFFFFFFFF : tint;
         }
-        int cx = Math.max(0, Math.min(image.getWidth() - 1, x));
-        int cy = Math.max(0, Math.min(image.getHeight() - 1, y));
+        int cx = clamp(x, 0, width - 1);
+        int cy = clamp(y, 0, height - 1);
         int color = image.getColorArgb(cx, cy);
         if (tint != 0 && tint != 0xFFFFFFFF) {
             color = multiply(color, tint);
@@ -147,7 +212,7 @@ public final class VoxelModelBuilder {
         return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
-    private static Direction directionOf(ModelPart.Quad quad) {
+    public static Direction directionOf(ModelPart.Quad quad) {
         Vector3fc dir = quad.direction();
         if (dir == null) {
             return null;
@@ -155,47 +220,89 @@ public final class VoxelModelBuilder {
         float x = dir.x();
         float y = dir.y();
         float z = dir.z();
-        if (y < -0.5F) return Direction.DOWN;
-        if (y > 0.5F) return Direction.UP;
-        if (z < -0.5F) return Direction.NORTH;
-        if (z > 0.5F) return Direction.SOUTH;
-        if (x < -0.5F) return Direction.WEST;
-        if (x > 0.5F) return Direction.EAST;
+        if (y < -0.5F) {
+            return Direction.DOWN;
+        }
+        if (y > 0.5F) {
+            return Direction.UP;
+        }
+        if (z < -0.5F) {
+            return Direction.NORTH;
+        }
+        if (z > 0.5F) {
+            return Direction.SOUTH;
+        }
+        if (x < -0.5F) {
+            return Direction.WEST;
+        }
+        if (x > 0.5F) {
+            return Direction.EAST;
+        }
         return null;
     }
 
-    /** First opaque colour of an image, used for the "block colour" fallback of mobs. */
-    public static int firstOpaque(NativeImage image) {
-        if (image == null) {
-            return 0xFFFFFFFF;
+    /** Bounding box of a voxel list: {minX, minY, minZ, maxX, maxY, maxZ}. */
+    public static float[] bounds(List<VoxelSample> voxels) {
+        if (voxels.isEmpty()) {
+            return new float[]{0, 0, 0, 0, 0, 0};
         }
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                int c = image.getColorArgb(x, y);
-                if ((c >>> 24) > 32) {
-                    return c;
-                }
-            }
+        float minX = Float.MAX_VALUE;
+        float minY = Float.MAX_VALUE;
+        float minZ = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE;
+        float maxY = -Float.MAX_VALUE;
+        float maxZ = -Float.MAX_VALUE;
+        for (VoxelSample v : voxels) {
+            float h = v.size() * 0.5F;
+            minX = Math.min(minX, v.x() - h);
+            minY = Math.min(minY, v.y() - h);
+            minZ = Math.min(minZ, v.z() - h);
+            maxX = Math.max(maxX, v.x() + h);
+            maxY = Math.max(maxY, v.y() + h);
+            maxZ = Math.max(maxZ, v.z() + h);
         }
-        return 0xFFFFFFFF;
+        return new float[]{minX, minY, minZ, maxX, maxY, maxZ};
     }
 
-    /** Empty immutable model used before the first build succeeds. */
-    public static VoxelModel empty() {
-        return new VoxelModel(new ArrayList<>(), 0L, false, 0);
-    }
-
-    /** Copies an image so callers can close the GPU one safely. */
-    public static NativeImage copy(NativeImage source) {
-        if (source == null) {
-            return null;
-        }
-        NativeImage image = new NativeImage(NativeImage.Format.RGBA, source.getWidth(), source.getHeight(), false);
-        for (int y = 0; y < source.getHeight(); y++) {
-            for (int x = 0; x < source.getWidth(); x++) {
-                image.setColorArgb(x, y, source.getColorArgb(x, y));
+    /** Builds the per-pass sorted cull index used by the renderer. */
+    public static long[][] buildCull(List<VoxelSample> voxels, int passCount) {
+        long[][] tables = new long[passCount][];
+        int[] counts = new int[passCount];
+        for (VoxelSample v : voxels) {
+            if (v.layer() >= 0 && v.layer() < passCount) {
+                counts[v.layer()]++;
             }
         }
-        return image;
+        for (int i = 0; i < passCount; i++) {
+            tables[i] = new long[counts[i]];
+            counts[i] = 0;
+        }
+        for (VoxelSample v : voxels) {
+            int pass = v.layer();
+            if (pass >= 0 && pass < passCount) {
+                tables[pass][counts[pass]++] = key(v.x(), v.y(), v.z());
+            }
+        }
+        for (long[] table : tables) {
+            Arrays.sort(table);
+        }
+        return tables;
+    }
+
+    /** Quantised position key of a voxel centre. */
+    public static long key(float x, float y, float z) {
+        int q = VoxelModel.GRID;
+        long ix = Math.round(x * q) + 2048L;
+        long iy = Math.round(y * q) + 2048L;
+        long iz = Math.round(z * q) + 2048L;
+        return (ix & 0xFFF) | ((iy & 0xFFF) << 12) | ((iz & 0xFFF) << 24);
+    }
+
+    /** Key of a neighbouring grid cell. */
+    public static long offsetKey(long key, int dx, int dy, int dz) {
+        long ix = (key & 0xFFF) + dx;
+        long iy = ((key >> 12) & 0xFFF) + dy;
+        long iz = ((key >> 24) & 0xFFF) + dz;
+        return (ix & 0xFFF) | ((iy & 0xFFF) << 12) | ((iz & 0xFFF) << 24);
     }
 }

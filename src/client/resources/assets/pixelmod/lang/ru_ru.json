@@ -1,0 +1,20 @@
+{
+	"key.pixelmod.toggle_form": "Переключить воксель-форму",
+	"key.pixelmod.puddle": "Форма лужи воды",
+	"key.pixelmod.teleport": "Воксель-телепорт",
+	"key.pixelmod.cube": "Сжаться в куб",
+	"key.pixelmod.slime": "Слизистая форма (лазанье)",
+	"key.pixelmod.block": "Маскировка под блок",
+	"key.pixelmod.exit_water": "Выйти из водной формы",
+	"key.pixelmod.surface": "Всплыть / форма лодки",
+	"key.pixelmod.category": "PixelMod",
+	"category.pixelmod.main": "PixelMod",
+	"message.pixelmod.no_nether": "Водная воксель-форма невозможна в Нижнем мире",
+	"message.pixelmod.need_block": "Возьмите блок в руку, чтобы замаскироваться",
+	"message.pixelmod.bad_block": "Этот блок нельзя использовать для маскировки",
+	"message.pixelmod.no_space": "Недостаточно места для этой формы",
+	"message.pixelmod.teleport_blocked": "Там нет безопасного места для посадки",
+	"message.pixelmod.unsupported_mob": "Этого моба нельзя скопировать",
+	"message.pixelmod.copy_success": "Скопировано: %s",
+	"message.pixelmod.need_bucket": "Возьмите ведро воды, чтобы стать лужей"
+}

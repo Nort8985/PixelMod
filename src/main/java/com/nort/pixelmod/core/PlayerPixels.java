@@ -176,7 +176,7 @@ public final class PlayerPixels {
     }
 
     public void readNbt(NbtCompound tag) {
-        this.abilityEnabled = tag.getBoolean("Enabled");
-        this.abilityCooldown = tag.getInt("Cooldown");
+        this.abilityEnabled = tag.getBoolean("Enabled", false);
+        this.abilityCooldown = tag.getInt("Cooldown", 0);
     }
 }

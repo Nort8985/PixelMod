@@ -20,13 +20,10 @@ public final class BlockDisguise {
 
     public static BlockState stateOf(PlayerEntity player) {
         FormData data = PixelAttachments.get(player).getForm();
-        if (data.form() != PixelForm.BLOCK && data.blockState() != null && !data.blockState().isEmpty()) {
-            // the player keeps the last chosen block even after leaving the form
-        }
         if (data.blockState() == null || data.blockState().isEmpty()) {
             return null;
         }
-        BlockState state = PlayerPhysics.blockStateFromNbt(player.getWorld(), data.blockState());
+        BlockState state = PlayerPhysics.blockStateFromNbt(player.getEntityWorld(), data.blockState());
         return state == null || state.isAir() ? null : state;
     }
 

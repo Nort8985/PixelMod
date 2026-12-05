@@ -3,7 +3,7 @@
 	"package": "com.nort.pixelmod.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [
-		"PlayerEntityMixin"
+		"LivingEntityDimensionsMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

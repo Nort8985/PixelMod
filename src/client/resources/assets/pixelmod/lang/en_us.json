@@ -1,0 +1,20 @@
+{
+	"key.pixelmod.toggle_form": "Toggle voxel form",
+	"key.pixelmod.puddle": "Water puddle form",
+	"key.pixelmod.teleport": "Voxel teleport",
+	"key.pixelmod.cube": "Compress into cube",
+	"key.pixelmod.slime": "Slime wall-crawl form",
+	"key.pixelmod.block": "Disguise as held block",
+	"key.pixelmod.exit_water": "Leave water form",
+	"key.pixelmod.surface": "Surface / boat form",
+	"key.pixelmod.category": "PixelMod",
+	"category.pixelmod.main": "PixelMod",
+	"message.pixelmod.no_nether": "The voxel water form cannot exist in the Nether",
+	"message.pixelmod.need_block": "Hold a placeable block to disguise as it",
+	"message.pixelmod.bad_block": "That block cannot be used as a disguise",
+	"message.pixelmod.no_space": "Not enough space for that shape",
+	"message.pixelmod.teleport_blocked": "No safe landing spot there",
+	"message.pixelmod.unsupported_mob": "That mob cannot be copied",
+	"message.pixelmod.copy_success": "Copied %s",
+	"message.pixelmod.need_bucket": "Hold a water bucket to become a puddle"
+}

@@ -56,6 +56,14 @@ public final class PlayerPhysics {
     private PlayerPhysics() {
     }
 
+    /**
+     * Dimensions returned by {@code getBaseDimensions} for a form.
+     * Mob forms use the copied entity size, everything else the fixed form size.
+     */
+    public static EntityDimensions baseDimensionsFor(World world, FormData data) {
+        return dimensionsFor(world, data);
+    }
+
     /** Dimensions used by a form, given its data (mob forms use the copied entity size). */
     public static EntityDimensions dimensionsFor(World world, FormData data) {
         return switch (data.form()) {
@@ -94,30 +102,6 @@ public final class PlayerPhysics {
         }
     }
 
-    /**
-     * Applies the correct hitbox for the player's current form.
-     *
-     * @param allowShrink when false, a resize that would embed the player inside blocks is rejected
-     * @return true when the dimensions changed
-     */
-    public static boolean applyDimensions(PlayerEntity player, boolean allowShrink) {
-        PlayerPixels pixels = PixelAttachments.get(player);
-        FormData data = pixels.getForm();
-        EntityDimensions target = dimensionsFor(player.getWorld(), data);
-        if (target == null) {
-            target = VANILLA_PLAYER;
-        }
-        EntityDimensions current = player.getDimensions(player.getPose());
-        if (Math.abs(current.width() - target.width()) < CLEARANCE && Math.abs(current.height() - target.height()) < CLEARANCE) {
-            return false;
-        }
-        if (!allowShrink && !fits(player.getWorld(), player.getX(), player.getY(), player.getZ(), target)) {
-            return false;
-        }
-        player.refreshDimensions(); // hook in PlayerEntityMixin applies the form size
-        return true;
-    }
-
     /** True when a box of {@code dimensions} centred on the given position has no collisions. */
     public static boolean fits(World world, double x, double y, double z, EntityDimensions dimensions) {
         Box box = dimensions.getBoxAt(x, y, z);
@@ -136,14 +120,14 @@ public final class PlayerPhysics {
         for (BlockPos pos : BlockPos.iterate(
                 MathHelper.floor(box.minX), MathHelper.floor(box.minY), MathHelper.floor(box.minZ),
                 MathHelper.floor(box.maxX), MathHelper.floor(box.maxY), MathHelper.floor(box.maxZ))) {
-            BlockState state = player.getWorld().getBlockState(pos);
+            BlockState state = player.getEntityWorld().getBlockState(pos);
             if (state.isAir()) {
                 continue;
             }
             if (!PlayerPhysics.isBarrierLike(state)) {
                 return false;
             }
-            VoxelShape shape = state.getCollisionShape(player.getWorld(), pos, ShapeContext.of(player));
+            VoxelShape shape = state.getCollisionShape(player.getEntityWorld(), pos, ShapeContext.of(player));
             if (shape.isEmpty()) {
                 continue;
             }
@@ -274,7 +258,7 @@ public final class PlayerPhysics {
 
     /** Push the player out of overlapping geometry in a single step (safe fallback). */
     public static void nudgeOutOfBlocks(PlayerEntity player) {
-        if (!player.getWorld().isClient() && player.getWorld() instanceof net.minecraft.server.world.ServerWorld serverWorld) {
+        if (!player.getEntityWorld().isClient() && player.getEntityWorld() instanceof net.minecraft.server.world.ServerWorld serverWorld) {
             Optional<Vec3d> safe = findSafePosition(serverWorld, player.getPos(), dimensionsFor(serverWorld, PixelAttachments.get(player).getForm()), 3);
             safe.ifPresent(pos -> player.requestTeleport(pos.x, pos.y, pos.z));
         }

@@ -82,6 +82,6 @@ public final class WaterTransformation {
 
     /** True when the world the player is in supports the puddle form. */
     public static boolean allowed(ServerPlayerEntity player) {
-        return player.getWorld().getRegistryKey() != net.minecraft.world.World.NETHER;
+        return player.getEntityWorld().getRegistryKey() != net.minecraft.world.World.NETHER;
     }
 }
