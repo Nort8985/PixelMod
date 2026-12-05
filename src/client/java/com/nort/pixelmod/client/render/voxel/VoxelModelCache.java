@@ -107,8 +107,10 @@ public final class VoxelModelCache {
     public static PlayerEntityModel model(boolean slim) {
         if (wideModel == null) {
             var models = MinecraftClient.getInstance().getLoadedEntityModels();
+            // One base layer drives both body types; the slim/wide difference is the thin-arms flag.
             wideModel = new PlayerEntityModel(models.getModelPart(EntityModelLayers.PLAYER), false);
-            slimModel = new PlayerEntityModel(models.getModelPart(EntityModelLayers.PLAYER_SLIM), true);
+            slimModel = new PlayerEntityModel(
+                    MinecraftClient.getInstance().getLoadedEntityModels().getModelPart(EntityModelLayers.PLAYER), true);
         }
         return slim ? slimModel : wideModel;
     }
