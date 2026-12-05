@@ -275,6 +275,12 @@ public final class PlayerTransformation {
         if (form == PixelForm.SLIME) {
             WallMovement.tick(player, pixels);
         }
+        if (form == PixelForm.BOAT) {
+            BoatTransformation.tick(player, pixels);
+        }
+        if (form == PixelForm.PUDDLE) {
+            WaterTransformation.tick(player, pixels);
+        }
         // Block form: keep the player glued to the ground so the disguise never floats.
         if (form == PixelForm.BLOCK) {
             player.fallDistance = 0.0D;

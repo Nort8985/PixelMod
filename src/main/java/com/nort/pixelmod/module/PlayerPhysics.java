@@ -114,7 +114,7 @@ public final class PlayerPhysics {
         if (!allowShrink && !fits(player.getWorld(), player.getX(), player.getY(), player.getZ(), target)) {
             return false;
         }
-        player.pixel$setDimensions(target);
+        player.refreshDimensions(); // hook in PlayerEntityMixin applies the form size
         return true;
     }
 

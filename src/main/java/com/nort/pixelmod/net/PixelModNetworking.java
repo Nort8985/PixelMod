@@ -39,7 +39,7 @@ public final class PixelModNetworking {
 
         ServerPlayNetworking.registerGlobalReceiver(PixelPayloads.ActionPayload.ID, (payload, context) -> {
             ServerPlayerEntity player = context.player();
-            context.server().execute(() -> {
+            context.player().getServer().execute(() -> {
                 KeyActions action = KeyActions.byId(payload.actionId());
                 if (action == null) {
                     return;
@@ -50,7 +50,7 @@ public final class PixelModNetworking {
 
         ServerPlayNetworking.registerGlobalReceiver(PixelPayloads.MobCopyPayload.ID, (payload, context) -> {
             ServerPlayerEntity player = context.player();
-            context.server().execute(() -> {
+            player.getServer().execute(() -> {
                 Entity target = player.getServerWorld().getEntityById(payload.entityId());
                 if (target == null) {
                     return;
@@ -133,27 +133,5 @@ public final class PixelModNetworking {
     /** Server -> one client: teleport marker. */
     public static void sendMarker(ServerPlayerEntity player, double x, double y, double z, boolean visible) {
         ServerPlayNetworking.send(player, new PixelPayloads.TeleportMarkerPayload(x, y, z, visible));
-    }
-
-    /** Client -> server helper (called from the client module). */
-    public static void sendActionToServer(int actionId) {
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new PixelPayloads.ActionPayload(actionId));
-    }
-
-    public static void sendMobCopyToServer(int entityId) {
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(new PixelPayloads.MobCopyPayload(entityId));
-    }
-
-    /** Applies a sync payload on the client. */
-    public static void applySync(net.minecraft.client.world.ClientWorld world, PixelPayloads.SyncPayload payload) {
-        if (world == null) {
-            return;
-        }
-        Entity entity = world.getEntityById(payload.entityId());
-        if (entity instanceof net.minecraft.entity.player.PlayerEntity player) {
-            PlayerPixels pixels = PixelAttachments.get(player);
-            pixels.setForm(PixelPayloads.toFormData(payload));
-            pixels.setAbilityEnabled(payload.form() != PixelForm.HUMAN);
-        }
     }
 }

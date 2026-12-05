@@ -34,7 +34,6 @@ public final class WaterTransformation {
         ServerWorld world = player.getServerWorld();
         float progress = Math.min(1.0F, pixels.getFormTicks() / (float) SPREAD_TICKS);
         float radius = 0.4F + (MAX_RADIUS - 0.4F) * progress;
-        pixels.setPuddleRadius(radius);
 
         // Flow along the surface: sample the world for the steepest descent.
         Vec3d pos = player.getPos();
