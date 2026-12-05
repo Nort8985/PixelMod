@@ -53,16 +53,30 @@ public final class CubeRenderer {
 		CubeField field = anim.field;
 		boolean translucent = anim.kind != CubeAnimation.Kind.FALL && anim.isTranslucentPhase(anim.progress());
 
-		MatrixStack matrices = context.matrices();
+		// Deliberately NOT context.matrices(): the captured stack's state at
+		// AFTER_ENTITIES is not guaranteed to be identity, which would weld the
+		// cubes to the camera. Vertices are emitted camera-relative (exactly
+		// like the vanilla entity dispatcher submits them) and the pipeline
+		// applies the camera rotation modelview itself.
+		MatrixStack matrices = new MatrixStack();
 		VertexConsumerProvider consumers = context.consumers();
 
 		matrices.push();
-		matrices.translate(
-			(float) (playerPos.x - cameraPos.x),
-			(float) (playerPos.y - cameraPos.y),
-			(float) (playerPos.z - cameraPos.z)
-		);
-		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
+		if (anim.kind == CubeAnimation.Kind.FALL) {
+			// Fall cubes live in world-aligned anchor space (landing spot).
+			matrices.translate(
+				anim.anchorPos().x - (float) cameraPos.x,
+				anim.anchorPos().y - (float) cameraPos.y,
+				anim.anchorPos().z - (float) cameraPos.z
+			);
+		} else {
+			matrices.translate(
+				(float) (playerPos.x - cameraPos.x),
+				(float) (playerPos.y - cameraPos.y),
+				(float) (playerPos.z - cameraPos.z)
+			);
+			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
+		}
 
 		// Pass 1: skin cubes.
 		RenderLayer skinLayer = translucent
@@ -113,7 +127,8 @@ public final class CubeRenderer {
 
 	/** Renders the settled block form with the game's own block renderer. */
 	public void renderBlockForm(WorldRenderContext context, BlockState state, Vec3d pos, Vec3d cameraPos, float yaw, boolean sneaking, int light) {
-		MatrixStack matrices = context.matrices();
+		// Own identity-based stack for the same reason as in renderAnimation.
+		MatrixStack matrices = new MatrixStack();
 		matrices.push();
 		matrices.translate(
 			(float) (pos.x - cameraPos.x),

@@ -140,7 +140,8 @@ public final class ClientVisualManager {
 			field.applyBlockSprites(form);
 		}
 		float intensity = fallIntensity(packet.peakFall()) * (float) config.fallIntensity;
-		visual.fallAnim = CubeAnimation.fall(field, form, intensity, packet.seed());
+		Vec3d anchorPos = new Vec3d(player.getX(), player.getY(), player.getZ());
+		visual.fallAnim = CubeAnimation.fall(field, form, intensity, packet.seed(), anchorPos, player.getYaw(1.0F));
 	}
 
 	// ---------------------------------------------------------------- toggle
@@ -242,6 +243,10 @@ public final class ClientVisualManager {
 			if (player == null || player.isSpectator()) {
 				continue;
 			}
+			if (shouldHideVisual(visual, player, client) && !player.isInvisible()) {
+				player.setInvisible(true);
+				visual.hidByUs = true;
+			}
 			finalizeAnimations(visual, player);
 			if (visual.transformAnim == null && visual.fallAnim == null && visual.blockState == null) {
 				continue;
@@ -266,6 +271,7 @@ public final class ClientVisualManager {
 			} else if (visual.fallAnim != null) {
 				visual.fallAnim.update(dt);
 				visual.fallAnim.captureReturnPositions();
+				visual.fallAnim.setFrameContext(pos, yaw);
 				this.renderer.renderAnimation(context, visual.fallAnim, pos, cameraPos, yaw, light);
 			} else if (visual.blockState != null) {
 				this.renderer.renderBlockForm(context, visual.blockState, pos, cameraPos, yaw, player.isSneaking(), light);
@@ -325,17 +331,27 @@ public final class ClientVisualManager {
 	}
 
 	private void updateVisibility(Visual visual, AbstractClientPlayerEntity player, MinecraftClient client) {
-		boolean isLocal = player == client.player;
-		boolean effectsEnabled = isLocal || PixelMod.config.showOtherPlayersEffects;
-		boolean shouldHide = effectsEnabled && !player.isSpectator()
-			&& (visual.blockState != null || visual.transformAnim != null || visual.fallAnim != null);
-		if (shouldHide && !visual.hidByUs) {
-			player.setInvisible(true);
+		boolean shouldHide = shouldHideVisual(visual, player, client);
+		if (shouldHide) {
+			// Server metadata packets (pose changes from sneaking, sprint flag,
+			// ...) overwrite the whole entity-flags byte on the client, clearing
+			// our invisible flag. Re-apply it whenever it got cleared, otherwise
+			// the vanilla model pops back in while sneaking/sprinting.
+			if (!player.isInvisible()) {
+				player.setInvisible(true);
+			}
 			visual.hidByUs = true;
-		} else if (!shouldHide && visual.hidByUs) {
+		} else if (visual.hidByUs) {
 			player.setInvisible(false);
 			visual.hidByUs = false;
 		}
+	}
+
+	private boolean shouldHideVisual(Visual visual, AbstractClientPlayerEntity player, MinecraftClient client) {
+		boolean isLocal = player == client.player;
+		boolean effectsEnabled = isLocal || PixelMod.config.showOtherPlayersEffects;
+		return effectsEnabled && !player.isSpectator()
+			&& (visual.blockState != null || visual.transformAnim != null || visual.fallAnim != null);
 	}
 
 	private CubeField fieldFor(AbstractClientPlayerEntity player) {
