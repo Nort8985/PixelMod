@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "pixelmod",
+	"version": "${version}",
+	"name": "PixelMod",
+	"description": "PixelMod: spectacular player-to-block transformations where the player skin disintegrates into hundreds of textured 3D cubes, reassembles into a real Minecraft block, and breaks apart again on long falls.",
+	"authors": [
+		"Nort8985"
+	],
+	"contact": {
+		"sources": "https://github.com/Nort8985/PixelMod"
+	},
+	"license": "MIT",
+	"icon": "assets/pixelmod/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.pixelmod.PixelMod"
+		],
+		"client": [
+			"dev.pixelmod.client.PixelModClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.18.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}

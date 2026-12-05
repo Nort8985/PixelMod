@@ -1,0 +1,163 @@
+package dev.pixelmod.client.render;
+
+import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
+import net.minecraft.block.BlockState;
+import net.minecraft.client.render.OverlayTexture;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.RenderLayers;
+import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.util.math.RotationAxis;
+import net.minecraft.util.math.Vec3d;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * Draws cube fields and settled block forms into the world render pass.
+ *
+ * <p>Cubes are emitted as real 3D geometry (6 faces, 24 vertices each) into a
+ * single {@link VertexConsumer} per texture pass — no per-cube draw calls.
+ * During the texture morph the incoming block cubes are scaled by 1.02 so
+ * they envelope the outgoing skin cubes while the two cross-fade.</p>
+ *
+ * <p>Local space: feet origin, +Y up, +Z front, player's right at −X. The
+ * stack is rotated by {@code -yaw} so local +Z aligns with the player's
+ * facing direction.</p>
+ */
+public final class CubeRenderer {
+
+	// Face geometry: {normal, uAxis, vAxis} with uAxis x vAxis == normal.
+	private static final Vector3f[][] FACE_AXES = {
+		{new Vector3f(1, 0, 0), new Vector3f(0, 0, -1), new Vector3f(0, 1, 0)},   // PX
+		{new Vector3f(-1, 0, 0), new Vector3f(0, 0, 1), new Vector3f(0, 1, 0)},   // NX
+		{new Vector3f(0, 1, 0), new Vector3f(1, 0, 0), new Vector3f(0, 0, -1)},   // PY
+		{new Vector3f(0, -1, 0), new Vector3f(1, 0, 0), new Vector3f(0, 0, 1)},   // NY
+		{new Vector3f(0, 0, 1), new Vector3f(1, 0, 0), new Vector3f(0, 1, 0)},    // PZ
+		{new Vector3f(0, 0, -1), new Vector3f(-1, 0, 0), new Vector3f(0, 1, 0)}   // NZ
+	};
+
+	// Corner order (CCW seen from outside): (-u,-v), (+u,-v), (+u,+v), (-u,+v)
+	private static final int[] CORNER_U = {-1, 1, 1, -1};
+	private static final int[] CORNER_V = {-1, -1, 1, 1};
+
+	private final Vector3f scratchPos = new Vector3f();
+	private final Quaternionf scratchQuat = new Quaternionf();
+	private final float[] scratchSize = new float[1];
+	private final float[] scratchMix = new float[1];
+
+	/** Renders one cube animation (transform or fall) for a player at {@code playerPos}. */
+	public void renderAnimation(WorldRenderContext context, CubeAnimation anim, Vec3d playerPos, Vec3d cameraPos, float yaw, int light) {
+		CubeField field = anim.field;
+		boolean translucent = anim.kind != CubeAnimation.Kind.FALL && anim.isTranslucentPhase(anim.progress());
+
+		MatrixStack matrices = context.matrices();
+		VertexConsumerProvider consumers = context.consumers();
+
+		matrices.push();
+		matrices.translate(
+			(float) (playerPos.x - cameraPos.x),
+			(float) (playerPos.y - cameraPos.y),
+			(float) (playerPos.z - cameraPos.z)
+		);
+		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
+
+		// Pass 1: skin cubes.
+		RenderLayer skinLayer = translucent
+			? RenderLayers.entityTranslucent(field.skinTextureId)
+			: RenderLayers.entityCutoutNoCull(field.skinTextureId);
+		VertexConsumer skinConsumer = consumers.getBuffer(skinLayer);
+		for (int i = 0; i < field.cubes.length; i++) {
+			compute(anim, i);
+			float mix = this.scratchMix[0];
+			if (mix > 0.999F) {
+				continue;
+			}
+			int alpha = translucent ? Math.round((1.0F - mix) * 255.0F) : 255;
+			if (alpha <= 0) {
+				continue;
+			}
+			drawCube(skinConsumer, matrices, this.scratchSize[0], field.cubes[i].skinUv, alpha, light);
+		}
+
+		// Pass 2: block cubes (slightly enlarged so they envelop the skin cubes while cross-fading).
+		if (anim.blockState != null && field.blockAtlasId != null) {
+			RenderLayer blockLayer = translucent
+				? RenderLayers.entityTranslucent(field.blockAtlasId)
+				: RenderLayers.entityCutoutNoCull(field.blockAtlasId);
+			VertexConsumer blockConsumer = consumers.getBuffer(blockLayer);
+			for (int i = 0; i < field.cubes.length; i++) {
+				compute(anim, i);
+				float mix = this.scratchMix[0];
+				if (mix < 0.001F) {
+					continue;
+				}
+				int alpha = translucent ? Math.round(mix * 255.0F) : 255;
+				if (alpha <= 0) {
+					continue;
+				}
+				float size = this.scratchSize[0] * (translucent ? 1.02F : 1.0F);
+				drawCube(blockConsumer, matrices, size, field.cubes[i].blockUv, alpha, light);
+			}
+		}
+
+		matrices.pop();
+	}
+
+	private void compute(CubeAnimation anim, int index) {
+		this.scratchQuat.identity();
+		anim.computeTransform(index, this.scratchPos, this.scratchQuat, this.scratchSize, this.scratchMix);
+	}
+
+	/** Renders the settled block form with the game's own block renderer. */
+	public void renderBlockForm(WorldRenderContext context, BlockState state, Vec3d pos, Vec3d cameraPos, float yaw, boolean sneaking, int light) {
+		MatrixStack matrices = context.matrices();
+		matrices.push();
+		matrices.translate(
+			(float) (pos.x - cameraPos.x),
+			(float) (pos.y - cameraPos.y),
+			(float) (pos.z - cameraPos.z)
+		);
+		matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-yaw));
+		if (sneaking) {
+			matrices.scale(1.0F, 0.86F, 1.0F);
+		}
+		matrices.translate(-0.5F, 0.0F, -0.5F);
+		net.minecraft.client.MinecraftClient.getInstance().getBlockRenderManager()
+			.renderBlockAsEntity(state, matrices, context.consumers(), light, OverlayTexture.DEFAULT_UV);
+		matrices.pop();
+	}
+
+	private void drawCube(VertexConsumer consumer, MatrixStack matrices, float size, float[][] uvs, int alpha, int light) {
+		matrices.push();
+		matrices.translate(this.scratchPos.x, this.scratchPos.y, this.scratchPos.z);
+		matrices.multiply(this.scratchQuat);
+		matrices.scale(size, size, size);
+
+		int argb = (alpha << 24) | 0x00FFFFFF;
+		float half = 0.5F;
+		for (int face = 0; face < 6; face++) {
+			Vector3f normal = FACE_AXES[face][0];
+			Vector3f uAxis = FACE_AXES[face][1];
+			Vector3f vAxis = FACE_AXES[face][2];
+			float[] uv = uvs[face];
+			for (int corner = 0; corner < 4; corner++) {
+				float su = CORNER_U[corner];
+				float sv = CORNER_V[corner];
+				float x = (normal.x() + uAxis.x() * su + vAxis.x() * sv) * half;
+				float y = (normal.y() + uAxis.y() * su + vAxis.y() * sv) * half;
+				float z = (normal.z() + uAxis.z() * su + vAxis.z() * sv) * half;
+				float u = su < 0 ? uv[0] : uv[2];
+				float v = sv > 0 ? uv[1] : uv[3];
+				consumer.vertex(matrices.peek(), x, y, z)
+					.color(argb)
+					.texture(u, v)
+					.overlay(OverlayTexture.DEFAULT_UV)
+					.light(light)
+					.normal(matrices.peek(), normal.x(), normal.y(), normal.z())
+					.next();
+			}
+		}
+		matrices.pop();
+	}
+}

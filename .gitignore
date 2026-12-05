@@ -1,0 +1,9 @@
+# Gradle / Loom
+.gradle/
+build/
+out/
+loom-cache/
+runs/
+.idea/
+*.iml
+.DS_Store
