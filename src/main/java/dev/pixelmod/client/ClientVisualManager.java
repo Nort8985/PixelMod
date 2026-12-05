@@ -151,7 +151,7 @@ public final class ClientVisualManager {
 			return;
 		}
 		PixelModConfig config = PixelMod.config;
-		if (ClientPlayNetworking.canSend(Payloads.ToggleRequest.TYPE)) {
+		if (ClientPlayNetworking.canSend(Payloads.ToggleRequest.ID)) {
 			ClientPlayNetworking.send(new Payloads.ToggleRequest(config.transformDurationMs, config.untransformDurationMs));
 		} else {
 			localToggle(client);

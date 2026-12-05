@@ -78,7 +78,7 @@ public final class FallDisintegrationFeature implements Feature {
 					this.random.nextLong()
 				);
 				for (ServerPlayerEntity other : world.getPlayers()) {
-					if (ServerPlayNetworking.canSend(other, Payloads.FallDisintegrate.TYPE)) {
+					if (ServerPlayNetworking.canSend(other, Payloads.FallDisintegrate.ID)) {
 						ServerPlayNetworking.send(other, packet);
 					}
 				}

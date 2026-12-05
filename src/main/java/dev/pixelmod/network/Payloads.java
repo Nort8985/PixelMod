@@ -45,7 +45,6 @@ public final class Payloads {
 			buf -> new ToggleRequest(buf.readVarInt(), buf.readVarInt())
 		);
 
-		public static final CustomPayload.Type<RegistryByteBuf, ToggleRequest> TYPE = new CustomPayload.Type<>(ID, CODEC);
 
 		@Override
 		public CustomPayload.Id<? extends ToggleRequest> getId() {
@@ -97,7 +96,6 @@ public final class Payloads {
 			)
 		);
 
-		public static final CustomPayload.Type<RegistryByteBuf, TransformState> TYPE = new CustomPayload.Type<>(ID, CODEC);
 
 		@Override
 		public CustomPayload.Id<? extends TransformState> getId() {
@@ -138,7 +136,6 @@ public final class Payloads {
 			)
 		);
 
-		public static final CustomPayload.Type<RegistryByteBuf, FallDisintegrate> TYPE = new CustomPayload.Type<>(ID, CODEC);
 
 		@Override
 		public CustomPayload.Id<? extends FallDisintegrate> getId() {
@@ -148,8 +145,8 @@ public final class Payloads {
 
 	/** Registers all payload types. Must be called during common init on both sides. */
 	public static void register() {
-		PayloadTypeRegistry.playC2S().register(ToggleRequest.TYPE);
-		PayloadTypeRegistry.playS2C().register(TransformState.TYPE);
-		PayloadTypeRegistry.playS2C().register(FallDisintegrate.TYPE);
+		PayloadTypeRegistry.playC2S().register(ToggleRequest.ID, ToggleRequest.CODEC);
+		PayloadTypeRegistry.playS2C().register(TransformState.ID, TransformState.CODEC);
+		PayloadTypeRegistry.playS2C().register(FallDisintegrate.ID, FallDisintegrate.CODEC);
 	}
 }
