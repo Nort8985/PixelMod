@@ -36,7 +36,7 @@ public final class WaterTransformation {
         float radius = 0.4F + (MAX_RADIUS - 0.4F) * progress;
 
         // Flow along the surface: sample the world for the steepest descent.
-        Vec3d pos = player.getPos();
+        Vec3d pos = player.getEntityPos();
         BlockPos base = BlockPos.ofFloored(pos.x, pos.y, pos.z);
         BlockPos best = null;
         int bestDrop = 0;

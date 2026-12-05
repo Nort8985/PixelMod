@@ -21,7 +21,7 @@ public final class WallMovement {
     }
 
     public static void tick(ServerPlayerEntity player, PlayerPixels pixels) {
-        Vec3d probe = player.getPos().add(0.0D, 0.05D, 0.0D);
+        Vec3d probe = player.getEntityPos().add(0.0D, 0.05D, 0.0D);
         int normalId = PlayerPhysics.detectSurfaceNormal(player.getEntityWorld(), probe, STICK_DISTANCE);
         if (normalId != pixels.getWallNormalSide()) {
             pixels.setWallNormalSide(normalId);

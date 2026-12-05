@@ -80,10 +80,10 @@ public final class TeleportSystem {
         if (!world.isInBuildLimit(BlockPos.ofFloored(destination))) {
             return false;
         }
-        if (destination.squaredDistanceTo(player.getPos()) > RANGE * RANGE) {
+        if (destination.squaredDistanceTo(player.getEntityPos()) > RANGE * RANGE) {
             return false;
         }
-        dissolveFx(world, player.getPos());
+        dissolveFx(world, player.getEntityPos());
         player.requestTeleport(destination.x, destination.y, destination.z);
         player.setVelocity(Vec3d.ZERO);
         player.fallDistance = 0.0D;

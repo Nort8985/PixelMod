@@ -259,7 +259,7 @@ public final class PlayerPhysics {
     /** Push the player out of overlapping geometry in a single step (safe fallback). */
     public static void nudgeOutOfBlocks(PlayerEntity player) {
         if (!player.getEntityWorld().isClient() && player.getEntityWorld() instanceof net.minecraft.server.world.ServerWorld serverWorld) {
-            Optional<Vec3d> safe = findSafePosition(serverWorld, player.getPos(), dimensionsFor(serverWorld, PixelAttachments.get(player).getForm()), 3);
+            Optional<Vec3d> safe = findSafePosition(serverWorld, player.getEntityPos(), dimensionsFor(serverWorld, PixelAttachments.get(player).getForm()), 3);
             safe.ifPresent(pos -> player.requestTeleport(pos.x, pos.y, pos.z));
         }
     }

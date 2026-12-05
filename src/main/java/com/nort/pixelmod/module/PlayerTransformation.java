@@ -122,7 +122,7 @@ public final class PlayerTransformation {
             return false;
         }
         FormData data = FormData.of(PixelForm.BLOCK);
-        Vec3d pos = player.getPos();
+        Vec3d pos = player.getEntityPos();
         Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getEntityWorld(), pos, PlayerPhysics.BLOCK_DIMENSIONS, 2);
         if (safe.isEmpty()) {
             return false;
@@ -170,14 +170,14 @@ public final class PlayerTransformation {
         }
         // Validate the new hitbox BEFORE committing the form.
         EntityDimensions dimensions = PlayerPhysics.mobDimensions(player.getEntityWorld(), data).orElse(PlayerPhysics.VOXEL_DIMENSIONS);
-        Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getEntityWorld(), player.getPos(), dimensions, 4);
+        Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getEntityWorld(), player.getEntityPos(), dimensions, 4);
         if (safe.isEmpty()) {
             player.sendMessage(net.minecraft.text.Text.translatable("message.pixelmod.no_space"), true);
             return false;
         }
         Vec3d destination = safe.get();
         pixels.setForm(data);
-        if (destination.squaredDistanceTo(player.getPos()) > 0.01D) {
+        if (destination.squaredDistanceTo(player.getEntityPos()) > 0.01D) {
             player.requestTeleport(destination.x, destination.y, destination.z);
         }
         applyFormEffects(player, pixels, PixelForm.MOB);
@@ -197,13 +197,13 @@ public final class PlayerTransformation {
         EntityDimensions dimensions = PlayerPhysics.dimensionsFor(player.getEntityWorld(), FormData.of(target));
         if (dimensions.width() > player.getWidth() || dimensions.height() > player.getHeight()) {
             // Growing: must not embed the player in blocks.
-            Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getEntityWorld(), player.getPos(), dimensions, 3);
+            Optional<Vec3d> safe = PlayerPhysics.findSafePosition(player.getEntityWorld(), player.getEntityPos(), dimensions, 3);
             if (safe.isEmpty()) {
                 player.sendMessage(net.minecraft.text.Text.translatable("message.pixelmod.no_space"), true);
                 return false;
             }
             Vec3d destination = safe.get();
-            if (destination.squaredDistanceTo(player.getPos()) > 0.01D) {
+            if (destination.squaredDistanceTo(player.getEntityPos()) > 0.01D) {
                 player.requestTeleport(destination.x, destination.y, destination.z);
             }
         }
