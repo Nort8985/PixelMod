@@ -6,3 +6,8 @@ accessible	method	net/minecraft/client/texture/NativeImageBackedTexture	getImage
 # EquipmentModelLoader is created by MinecraftClient and owned by EntityRenderManager:
 # the voxelizer needs it to resolve armor layers exactly like vanilla does.
 accessible	field	net/minecraft/client/render/entity/EntityRenderManager	equipmentModelLoader	Lnet/minecraft/client/render/entity/equipment/EquipmentModelLoader;
+
+# The voxelizer walks the model tree itself so every voxel keeps a reference to the ModelPart
+# it belongs to (that is what makes the swarm follow the vanilla limb animation).
+accessible	field	net/minecraft/client/model/ModelPart	cuboids	Ljava/util/List;
+accessible	field	net/minecraft/client/model/ModelPart	children	Ljava/util/Map;

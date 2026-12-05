@@ -45,6 +45,9 @@ public final class VoxelPlayerRenderer {
         if (model == null) {
             return;
         }
+        // Pose the shared vanilla model from the render state, then let each voxel group follow
+        // its own model part — limb swing, head turn and sneaking come straight from vanilla.
+        var posed = VoxelModelCache.posedRoot(state, slim);
         // Vanilla player models are drawn with the same three transforms the entity renderer uses.
         matrices.push();
         matrices.scale(-1.0F, -1.0F, 1.0F);
@@ -58,7 +61,7 @@ public final class VoxelPlayerRenderer {
         int overlay = net.minecraft.client.render.OverlayTexture.packUv(
                 net.minecraft.client.render.OverlayTexture.getU(0.0F),
                 net.minecraft.client.render.OverlayTexture.getV(state.hurt));
-        VoxelRenderer.submit(queue, matrices, model, scale, alpha, explode, light, overlay, true);
+        VoxelRenderer.submit(queue, matrices, model, posed, scale, alpha, explode, light, overlay);
         matrices.pop();
     }
 

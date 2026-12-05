@@ -1,5 +1,6 @@
 package com.nort.pixelmod.client.render.voxel;
 
+import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.util.Identifier;
 
@@ -7,46 +8,48 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * An immutable voxel body ready for drawing.
+ * An immutable voxel body, grouped per model part so the vanilla pose animation keeps working.
  *
- * <p>Besides the voxels it keeps a per-pass spatial index (sorted, quantised positions) so the
- * renderer can decide whether a cube face is hidden behind a neighbouring cube with a binary
- * search instead of scanning neighbours. This is what keeps a 2000-voxel body at ~5k vertices
- * instead of 48k, without allocating anything per frame.</p>
+ * <p>Voxels are stored in the <em>local space of their model part</em>. At draw time the posed
+ * part tree is walked and each part's live matrix (origin, pitch/yaw/roll, scale) is applied, so
+ * limb swing, head rotation, sneaking and every other animation come straight from the vanilla
+ * {@code setAngles} implementation — the swarm moves exactly like the player model.</p>
  *
- * @param voxels all voxels of the body, each tagged with its pass index
- * @param passes draw passes in draw order (skin, armor layers, trims)
+ * @param groups draw groups, one per (model part, pass) pair
+ * @param passes draw passes (skin, armor layers, trims) in draw order
  * @param total  voxel count
- * @param bounds {minX, minY, minZ, maxX, maxY, maxZ} in model space
- * @param cull   per pass: sorted, quantised voxel centre keys
+ * @param bounds model-space bounding box {minX, minY, minZ, maxX, maxY, maxZ}
  */
-public record VoxelModel(List<VoxelSample> voxels, List<Pass> passes, int total, float[] bounds, long[][] cull) {
-
-    /** Quantisation of model space used by the cull index: 1/64 block. */
-    public static final int GRID = 64;
+public record VoxelModel(List<Group> groups, List<Pass> passes, int total, float[] bounds) {
 
     public static final VoxelModel EMPTY = new VoxelModel(List.of(), List.of(), 0,
-            new float[]{0, 0, 0, 0, 0, 0}, new long[0][]);
+            new float[]{0, 0, 0, 0, 0, 0});
 
     public boolean isEmpty() {
-        return voxels.isEmpty() || passes.isEmpty();
+        return groups.isEmpty() || passes.isEmpty();
     }
 
-    /** True when a voxel centre exists in {@code pass} at the given quantised position. */
-    public boolean occupied(int pass, long key) {
-        if (pass < 0 || pass >= cull.length) {
-            return false;
+    /**
+     * Voxels belonging to one model part and one pass.
+     *
+     * @param part   the posed model part this group follows
+     * @param pass   index into {@link #passes}
+     * @param voxels voxels in the part's local space
+     * @param cull   sorted quantised centre keys, for face culling inside the group
+     */
+    public record Group(ModelPart part, int pass, List<VoxelSample> voxels, long[] cull) {
+
+        public boolean occupied(long key) {
+            return cull.length > 0 && Arrays.binarySearch(cull, key) >= 0;
         }
-        long[] table = cull[pass];
-        return table.length > 0 && Arrays.binarySearch(table, key) >= 0;
     }
 
     /**
      * One draw pass.
      *
-     * @param layer   render layer built for this texture
+     * @param layer   render layer for this texture
      * @param glint   whether the enchantment glint is drawn on top
-     * @param texture texture identifier (for debugging and texture bookkeeping)
+     * @param texture texture identifier (debugging / bookkeeping)
      */
     public record Pass(RenderLayer layer, boolean glint, Identifier texture) {
     }

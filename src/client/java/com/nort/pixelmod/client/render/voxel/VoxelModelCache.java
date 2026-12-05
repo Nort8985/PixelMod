@@ -1,6 +1,5 @@
 package com.nort.pixelmod.client.render.voxel;
 
-import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.model.ModelPart;
 import net.minecraft.client.render.RenderLayer;
@@ -20,15 +19,15 @@ import java.util.Map;
 /**
  * Builds and caches voxel bodies for every visible player.
  *
- * <p>Expensive work (walking the model tree, sampling textures) only happens when the appearance
- * changes — a new skin, different armor, another dye colour, a trim, a glint toggle. Pose changes
- * never rebuild: the shared vanilla model is re-posed every frame, exactly like vanilla does, so
- * limb swing and head rotation stay in perfect sync and cost nothing extra.</p>
+ * <p>Voxels are produced in part-local space, so the cached body never has to be rebuilt for
+ * animation: {@code setAngles} poses the shared vanilla model every frame and the renderer applies
+ * each part's live matrix. Only appearance changes (skin, armor, dye, trim, glint) invalidate the
+ * cache.</p>
  */
 public final class VoxelModelCache {
-    public static final int SKIN_BUDGET = 2400;
-    public static final int ARMOR_BUDGET = 1600;
-    public static final int TRIM_BUDGET = 600;
+    public static final int SKIN_BUDGET = 1600;
+    public static final int ARMOR_BUDGET = 900;
+    public static final int TRIM_BUDGET = 400;
     private static final int MAX_IDLE = 120;
 
     private static final Map<Integer, Entry> CACHE = new HashMap<>();
@@ -50,22 +49,21 @@ public final class VoxelModelCache {
         CACHE.remove(entityId);
     }
 
-    /** Ages out entries of players that have not been drawn for a while. */
+    public static int cachedCount() {
+        return CACHE.size();
+    }
+
+    /** Ages out bodies of players that have not been drawn for a while. */
     public static void tick() {
         if (++frames % 20 != 0) {
             return;
         }
         Iterator<Entry> it = CACHE.values().iterator();
         while (it.hasNext()) {
-            Entry entry = it.next();
-            if (++entry.idle > MAX_IDLE) {
+            if (++it.next().idle > MAX_IDLE) {
                 it.remove();
             }
         }
-    }
-
-    public static int cachedCount() {
-        return CACHE.size();
     }
 
     public static boolean isSlim(int entityId) {
@@ -104,18 +102,20 @@ public final class VoxelModelCache {
         return model.getRootPart();
     }
 
+    /** The shared player model; slim and wide differ only by the thin-arms flag. */
     public static PlayerEntityModel model(boolean slim) {
         if (wideModel == null) {
-            var models = MinecraftClient.getInstance().getLoadedEntityModels();
-            // One base layer drives both body types; the slim/wide difference is the thin-arms flag.
-            wideModel = new PlayerEntityModel(models.getModelPart(EntityModelLayers.PLAYER), false);
+            ModelPart base = MinecraftClient.getInstance().getLoadedEntityModels()
+                    .getModelPart(EntityModelLayers.PLAYER);
+            wideModel = new PlayerEntityModel(base, false);
             slimModel = new PlayerEntityModel(
-                    MinecraftClient.getInstance().getLoadedEntityModels().getModelPart(EntityModelLayers.PLAYER), true);
+                    MinecraftClient.getInstance().getLoadedEntityModels()
+                            .getModelPart(EntityModelLayers.PLAYER), true);
         }
         return slim ? slimModel : wideModel;
     }
 
-    /** Equipment (armor) geometry root of a slot, from the real player equipment layers. */
+    /** Real equipment geometry root of a slot (the player equipment layers). */
     public static ModelPart armorRoot(int slot) {
         var models = MinecraftClient.getInstance().getLoadedEntityModels();
         return switch (slot) {
@@ -129,41 +129,54 @@ public final class VoxelModelCache {
     // ------------------------------------------------------------------ building
 
     private static VoxelModel build(PlayerAppearance appearance) {
-        NativeImage skinImage = VoxelModelBuilder.readTexture(appearance.skin());
+        var skinImage = VoxelModelBuilder.readTexture(appearance.skin());
         if (skinImage == null) {
             return null;
         }
-        List<VoxelModelBuilder.PassSource> sources = new ArrayList<>(6);
+        List<VoxelModel.Group> groups = new ArrayList<>();
+        List<VoxelModel.Pass> passes = new ArrayList<>(6);
+        int total = 0;
 
-        // Pass 0: the skin itself, drawn with the vanilla cutout layer.
+        // Pass 0: the skin itself.
         PlayerEntityModel model = model(appearance.slim());
         model.resetTransforms();
-        sources.add(VoxelModelBuilder.PassSource.of(model.getRootPart(), skinImage, 0xFFFFFFFF,
-                SKIN_BUDGET, VoxelTextures.cutout(appearance.skin()), false, appearance.skin()));
+        int skinPass = passes.size();
+        int skinMade = VoxelModelBuilder.collectPartPass(model.getRootPart(), skinPass,
+                VoxelModelBuilder.TextureSource.of(skinImage, 0xFFFFFFFF), SKIN_BUDGET, groups);
+        if (skinMade > 0) {
+            passes.add(new VoxelModel.Pass(VoxelTextures.cutout(appearance.skin()), false, appearance.skin()));
+            total += skinMade;
+        } else {
+            groups.clear();
+        }
 
-        // Armor: real equipment layers, real textures, real dye colours.
-        int budgetLeft = ARMOR_BUDGET;
+        // Armor passes: real equipment layers, real textures, real dye tints.
+        int armorLeft = ARMOR_BUDGET;
         for (int slot = 0; slot < 4; slot++) {
             ItemStack stack = stackFor(appearance, slot);
-            if (stack == null || stack.isEmpty() || budgetLeft <= 0) {
+            if (stack == null || stack.isEmpty() || armorLeft <= 0) {
                 continue;
             }
             List<ArmorVoxelColors.Layer> layers = ArmorVoxelColors.layersFor(stack);
             boolean glint = ArmorVoxelColors.hasGlint(stack);
             for (ArmorVoxelColors.Layer layer : layers) {
-                NativeImage armorImage = VoxelModelBuilder.readTexture(layer.texture());
+                var armorImage = VoxelModelBuilder.readTexture(layer.texture());
                 if (armorImage == null) {
                     continue;
                 }
-                VoxelModelBuilder.PassSource source = VoxelModelBuilder.PassSource.of(
-                        armorRoot(slot), armorImage, layer.tint(), Math.min(budgetLeft, 500),
-                        VoxelTextures.armor(layer.texture()), glint, layer.texture());
-                int made = source.collect(sources.size(), new ArrayList<>());
+                ModelPart root = armorRoot(slot);
+                int passIndex = passes.size();
+                List<VoxelModel.Group> temp = new ArrayList<>();
+                int made = VoxelModelBuilder.collectPartPass(root, passIndex,
+                        VoxelModelBuilder.TextureSource.of(armorImage, layer.tint()),
+                        Math.min(armorLeft, 260), temp);
                 if (made == 0) {
                     continue;
                 }
-                budgetLeft -= made;
-                sources.add(source);
+                passes.add(new VoxelModel.Pass(VoxelTextures.armor(layer.texture()), glint, layer.texture()));
+                groups.addAll(temp);
+                armorLeft -= made;
+                total += made;
             }
         }
 
@@ -178,15 +191,27 @@ public final class VoxelModelCache {
                 continue;
             }
             Sprite sprite = trim.sprite();
-            if (VoxelModelBuilder.readTexture(sprite.getAtlasId()) == null) {
+            var atlas = VoxelModelBuilder.readTexture(sprite.getAtlasId());
+            if (atlas == null) {
                 continue;
             }
-            sources.add(VoxelModelBuilder.PassSource.sprite(armorRoot(slot), sprite, 0xFFFFFFFF,
-                    TRIM_BUDGET, trim.layer(), appearance.skin()));
+            int passIndex = passes.size();
+            List<VoxelModel.Group> temp = new ArrayList<>();
+            int made = VoxelModelBuilder.collectPartPass(armorRoot(slot), passIndex,
+                    VoxelModelBuilder.TextureSource.ofSprite(sprite, atlas, 0xFFFFFFFF), TRIM_BUDGET, temp);
+            if (made == 0) {
+                continue;
+            }
+            passes.add(new VoxelModel.Pass(trim.layer(), false, sprite.getAtlasId()));
+            groups.addAll(temp);
+            total += made;
         }
 
-        VoxelModel built = VoxelModelBuilder.build(sources);
-        return built.isEmpty() ? null : built;
+        if (groups.isEmpty() || passes.isEmpty()) {
+            return null;
+        }
+        return new VoxelModel(List.copyOf(groups), List.copyOf(passes), total,
+                VoxelModelBuilder.bounds(groups));
     }
 
     private static ItemStack stackFor(PlayerAppearance appearance, int slot) {
@@ -196,6 +221,11 @@ public final class VoxelModelCache {
             case 2 -> appearance.legs();
             default -> appearance.feet();
         };
+    }
+
+    /** Render layer of a pass, used by the renderer. */
+    public static RenderLayer layerOf(VoxelModel model, int pass) {
+        return pass >= 0 && pass < model.passes().size() ? model.passes().get(pass).layer() : null;
     }
 
     private static final class Entry {

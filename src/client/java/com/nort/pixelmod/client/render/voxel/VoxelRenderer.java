@@ -1,28 +1,31 @@
 package com.nort.pixelmod.client.render.voxel;
 
+import net.minecraft.client.model.ModelPart;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.util.math.MatrixStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Draws {@link VoxelModel}s through the vanilla ordered render command queue.
+ * Draws a {@link VoxelModel} through the vanilla ordered render command queue.
  *
- * <p>Because everything is submitted with {@link OrderedRenderCommandQueue#submitCustom}, the
- * geometry runs through the exact same pipeline as vanilla entity models: the render layer selects
- * texture and shader, light/overlay are per-vertex, and Iris-style shader packs treat it as normal
- * entity geometry. No per-frame allocation happens beyond a handful of vectors.</p>
+ * <p>Every draw group is bound to a {@link ModelPart}; the renderer walks the <em>posed</em> part
+ * tree each frame (the shared vanilla model was just posed by {@code setAngles}) and applies each
+ * part's live transform before emitting the group's cubes. That is what makes the swarm swing its
+ * arms, turn its head and sneak exactly like the humanoid model, with no per-frame rebuild.</p>
  *
- * <p>Face culling uses the model's sorted spatial index (binary search per face), so hidden faces
- * cost a few comparisons instead of a neighbour scan.</p>
+ * <p>Hidden faces are culled through a per-group sorted index (binary search), so a body of ~2k
+ * voxels emits roughly a quarter of the naive vertex count.</p>
  */
 public final class VoxelRenderer {
-    private static final int[] FACE_NX = {0, 0, 0, 0, -1, 1};
-    private static final int[] FACE_NY = {1, -1, 0, 0, 0, 0};
-    private static final int[] FACE_NZ = {0, 0, -1, 1, 0, 0};
+    private static final int[] NX = {0, 0, 0, 0, -1, 1};
+    private static final int[] NY = {1, -1, 0, 0, 0, 0};
+    private static final int[] NZ = {0, 0, -1, 1, 0, 0};
 
     private VoxelRenderer() {
     }
@@ -30,77 +33,120 @@ public final class VoxelRenderer {
     /**
      * Submits one voxel body.
      *
-     * @param queue     ordered render command queue of the current entity pass
-     * @param matrices  model matrix at the entity origin (feet centre)
+     * @param queue     ordered render command queue
+     * @param matrices  model matrix at the entity origin
      * @param model     voxel body
+     * @param root      posed model root (its children carry the animation)
      * @param scale     uniform world scale
      * @param alpha     0..1 dissolve alpha
-     * @param explode   0..1 shatter amount (0 = assembled)
-     * @param light     packed light from the render state
+     * @param explode   0..1 shatter amount
+     * @param light     packed light
      * @param overlay   packed overlay
-     * @param drawGlint whether to add the enchantment glint pass
      */
     public static void submit(OrderedRenderCommandQueue queue, MatrixStack matrices, VoxelModel model,
-                              float scale, float alpha, float explode, int light, int overlay, boolean drawGlint) {
-        if (model.isEmpty() || alpha <= 0.002F) {
+                              ModelPart root, float scale, float alpha, float explode,
+                              int light, int overlay) {
+        if (model.isEmpty() || alpha <= 0.002F || root == null) {
             return;
         }
+        // Collect the live matrix of every animated part once per frame.
+        PartMatrices posed = new PartMatrices();
+        MatrixStack stack = new MatrixStack();
+        collectMatrices(root, stack, posed);
+
         for (int pass = 0; pass < model.passes().size(); pass++) {
             VoxelModel.Pass layer = model.passes().get(pass);
+            List<VoxelModel.Group> groups = groupsFor(model, pass);
+            if (groups.isEmpty()) {
+                continue;
+            }
             int passIndex = pass;
             queue.submitCustom(matrices, layer.layer(), (entry, buffer) ->
-                    emitPass(entry, buffer, model, passIndex, scale, alpha, explode, light, overlay));
-            if (layer.glint() && drawGlint) {
+                    emit(entry, buffer, groups, posed, passIndex, scale, alpha, explode, light, overlay));
+            if (layer.glint()) {
                 queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.armorEntityGlint(),
-                        (entry, buffer) -> emitPass(entry, buffer, model, passIndex,
-                                scale, alpha * 0.75F, explode, light, overlay));
+                        (entry, buffer) -> emit(entry, buffer, groups, posed, passIndex,
+                                scale, alpha * 0.7F, explode, light, overlay));
             }
         }
     }
 
-    private static void emitPass(MatrixStack.Entry entry, VertexConsumer buffer, VoxelModel model, int pass,
-                                 float scale, float alpha, float explode, int light, int overlay) {
-        Matrix4f position = new Matrix4f(entry.getPositionMatrix());
-        position.scale(scale, scale, scale);
+    private static List<VoxelModel.Group> groupsFor(VoxelModel model, int pass) {
+        List<VoxelModel.Group> out = new ArrayList<>();
+        for (VoxelModel.Group group : model.groups()) {
+            if (group.pass() == pass) {
+                out.add(group);
+            }
+        }
+        return out;
+    }
+
+    /** Maps a posed model part to its world-space matrix. */
+    private static final class PartMatrices {
+        private final java.util.Map<ModelPart, Matrix4f> matrices = new java.util.IdentityHashMap<>();
+
+        void put(ModelPart part, Matrix4f matrix) {
+            matrices.put(part, matrix);
+        }
+
+        Matrix4f get(ModelPart part) {
+            return matrices.get(part);
+        }
+    }
+
+    private static void collectMatrices(ModelPart part, MatrixStack stack, PartMatrices out) {
+        if (!part.visible) {
+            return;
+        }
+        stack.push();
+        part.applyTransform(stack);
+        out.put(part, new Matrix4f(stack.peek().getPositionMatrix()));
+        for (ModelPart child : part.children.values()) {
+            collectMatrices(child, stack, out);
+        }
+        stack.pop();
+    }
+
+    private static void emit(MatrixStack.Entry entry, VertexConsumer buffer, List<VoxelModel.Group> groups,
+                             PartMatrices posed, int pass, float scale, float alpha, float explode,
+                             int light, int overlay) {
+        Matrix4f base = new Matrix4f(entry.getPositionMatrix());
+        Matrix4f position = new Matrix4f();
         Vector3f tmp = new Vector3f();
         int alphaByte = Math.max(0, Math.min(255, (int) (alpha * 255.0F)));
-        List<VoxelSample> voxels = model.voxels();
 
-        for (VoxelSample voxel : voxels) {
-            if (voxel.layer() != pass) {
+        for (VoxelModel.Group group : groups) {
+            Matrix4f partMatrix = posed.get(group.part());
+            if (partMatrix == null) {
                 continue;
             }
-            float size = voxel.size();
-            float h = size * 0.5F;
-            float cx = voxel.x();
-            float cy = voxel.y();
-            float cz = voxel.z();
-            if (explode > 0.0F) {
-                int phase = voxel.order() * 1103515245 + 12345;
-                float dx = (phase & 0xFF) / 255.0F - 0.5F;
-                float dy = ((phase >> 8) & 0xFF) / 255.0F - 0.5F + 0.3F;
-                float dz = ((phase >> 16) & 0xFF) / 255.0F - 0.5F;
-                float len = Math.max(0.001F, (float) Math.sqrt(dx * dx + dy * dy + dz * dz));
-                float push = explode * (0.3F + ((phase >>> 24) & 0xFF) / 255.0F);
-                cx += dx / len * push;
-                cy += dy / len * push;
-                cz += dz / len * push;
-            }
-            int color = withAlpha(voxel.color(), alphaByte);
-            float u0 = voxel.u0();
-            float u1 = voxel.u1();
-            float v0 = voxel.v0();
-            float v1 = voxel.v1();
-            long key = VoxelModelBuilder.key(voxel.x(), voxel.y(), voxel.z());
-            for (int face = 0; face < 6; face++) {
-                // Skip faces hidden by the neighbouring cube of the same pass.
-                long neighbour = VoxelModelBuilder.offsetKey(key, FACE_NX[face], FACE_NY[face], FACE_NZ[face]);
-                if (model.occupied(pass, neighbour)) {
-                    continue;
+            position.set(base).mul(partMatrix).scale(scale, scale, scale);
+            for (VoxelSample voxel : group.voxels()) {
+                float size = voxel.size();
+                float h = size * 0.5F;
+                float cx = voxel.x();
+                float cy = voxel.y();
+                float cz = voxel.z();
+                if (explode > 0.0F) {
+                    int phase = voxel.order() * 1103515245 + 12345;
+                    float dx = (phase & 0xFF) / 255.0F - 0.5F;
+                    float dy = ((phase >> 8) & 0xFF) / 255.0F - 0.5F + 0.3F;
+                    float dz = ((phase >> 16) & 0xFF) / 255.0F - 0.5F;
+                    float len = Math.max(0.001F, (float) Math.sqrt(dx * dx + dy * dy + dz * dz));
+                    float push = explode * (0.3F + ((phase >>> 24) & 0xFF) / 255.0F);
+                    cx += dx / len * push;
+                    cy += dy / len * push;
+                    cz += dz / len * push;
                 }
-                emitFace(buffer, position, tmp, cx, cy, cz, h,
-                        FACE_NX[face], FACE_NY[face], FACE_NZ[face],
-                        u0, v0, u1, v1, color, light, overlay);
+                int color = withAlpha(voxel.color(), alphaByte);
+                long key = VoxelModelBuilder.key(voxel.x(), voxel.y(), voxel.z());
+                for (int face = 0; face < 6; face++) {
+                    if (group.occupied(VoxelModelBuilder.offsetKey(key, NX[face], NY[face], NZ[face]))) {
+                        continue;
+                    }
+                    emitFace(buffer, position, tmp, cx, cy, cz, h, NX[face], NY[face], NZ[face],
+                            voxel.u0(), voxel.v0(), voxel.u1(), voxel.v1(), color, light, overlay);
+                }
             }
         }
     }
@@ -146,8 +192,8 @@ public final class VoxelRenderer {
         return (a << 24) | (color & 0xFFFFFF);
     }
 
-    /** Number of vertices a fully expanded model would emit (diagnostics). */
-    public static int verticesFor(VoxelModel model) {
-        return model.total() * 6 * 4;
+    /** Render layer of a voxel pass (helper for other form renderers). */
+    public static RenderLayer layerOf(VoxelModel model, int pass) {
+        return pass >= 0 && pass < model.passes().size() ? model.passes().get(pass).layer() : null;
     }
 }
