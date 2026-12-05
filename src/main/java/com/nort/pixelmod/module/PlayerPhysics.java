@@ -86,7 +86,7 @@ public final class PlayerPhysics {
         }
         Entity probe = null;
         try {
-            probe = type.create(world);
+            probe = type.create(world, net.minecraft.entity.SpawnReason.MOB_SUMMONED);
         } catch (Throwable ignored) {
             // Some modded types need a fully initialised world.
         }
@@ -133,7 +133,7 @@ public final class PlayerPhysics {
             }
             Box blockBox = shape.getBoundingBox().offset(pos);
             Box overlap = blockBox.intersection(player.getBoundingBox());
-            if (overlap.getXLength() > 0.3D && overlap.getYLength() > 0.3D && overlap.getZLength() > 0.3D) {
+            if (overlap.getLengthX() > 0.3D && overlap.getLengthY() > 0.3D && overlap.getLengthZ() > 0.3D) {
                 return false;
             }
         }
@@ -249,7 +249,7 @@ public final class PlayerPhysics {
         }
         try {
             return Registries.BLOCK.get(net.minecraft.util.Identifier.tryParse(tag.getString("Name").orElse("")))
-                    .map(net.minecraft.block.Block::getDefaultState)
+                    .map(block -> block.getDefaultState())
                     .orElse(null);
         } catch (Throwable ignored) {
             return null;
