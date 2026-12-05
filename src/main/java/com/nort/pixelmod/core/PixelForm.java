@@ -1,8 +1,8 @@
 package com.nort.pixelmod.core;
 
 import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.PacketCodec;
+import net.minecraft.network.codec.PacketCodecs;
 
 /**
  * The transformation "shape" of a player. This is server-authoritative state which is
@@ -26,7 +26,7 @@ public enum PixelForm {
     /** Copy of a mob. */
     MOB;
 
-    public static final StreamCodec<ByteBuf, PixelForm> STREAM_CODEC = ByteBufCodecs.VAR_INT.map(
+    public static final PacketCodec<ByteBuf, PixelForm> STREAM_CODEC = PacketCodecs.VAR_INT.xmap(
             ordinal -> values()[Math.max(0, Math.min(values().length - 1, ordinal))],
             PixelForm::ordinal
     );
