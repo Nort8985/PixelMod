@@ -1,0 +1,33 @@
+{
+	"schemaVersion": 1,
+	"id": "pixelmod",
+	"version": "${version}",
+	"name": "PixelMod",
+	"description": "PixelMod — transform your body into a swarm of voxels. Voxel form, mob shapes, slime wall-crawling, block disguise, water puddle and boat forms, with full multiplayer sync.",
+	"authors": [ "Nort8985" ],
+	"contact": {
+		"homepage": "https://github.com/Nort8985/PixelMod",
+		"sources": "https://github.com/Nort8985/PixelMod",
+		"issues": "https://github.com/Nort8985/PixelMod/issues"
+	},
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": [ "com.nort.pixelmod.PixelMod" ],
+		"client": [ "com.nort.pixelmod.client.PixelModClient" ]
+	},
+	"mixins": [
+		"pixelmod.mixins.json",
+		{
+			"config": "pixelmod.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"accessWidener": "pixelmod.accesswidener",
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
