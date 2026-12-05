@@ -68,7 +68,7 @@ public final class CubeRenderer {
 			whiteTextureId = Identifier.of(PixelMod.MOD_ID, "white");
 			NativeImage image = new NativeImage(1, 1, false);
 			image.setColor(0, 0, 0xFFFFFFFF);
-			NativeImageBackedTexture texture = new NativeImageBackedTexture(image);
+			NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "pixelmod white", image);
 			MinecraftClient.getInstance().getTextureManager().registerTexture(whiteTextureId, texture);
 		}
 		return whiteTextureId;

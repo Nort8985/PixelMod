@@ -135,7 +135,7 @@ public final class PowerFeature implements Feature {
 
 		// Right-click a mob with the power on: morph into a copy of it.
 		UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-			if (world.isClient || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) {
+			if (hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) {
 				return ActionResult.PASS;
 			}
 			State state = this.states.get(serverPlayer.getUuid());
@@ -163,7 +163,7 @@ public final class PowerFeature implements Feature {
 
 		// Sneak + right-click while suppressed in water: bring the boat back.
 		UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-			if (world.isClient || hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) {
+			if (hand != Hand.MAIN_HAND || !(player instanceof ServerPlayerEntity serverPlayer)) {
 				return ActionResult.PASS;
 			}
 			State state = this.states.get(serverPlayer.getUuid());

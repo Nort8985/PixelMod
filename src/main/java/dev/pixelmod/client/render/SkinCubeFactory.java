@@ -191,15 +191,9 @@ public final class SkinCubeFactory {
 					if (image != null) {
 						// Sample the cell's centre texel as this cube's average colour
 						// (used when the cube melts into a solid colour, e.g. water).
-						// NativeImage packs colours ABGR; the renderer wants ARGB.
 						int cx = Math.max(0, Math.min(texW - 1, (int) ((u0 + u1) * 0.5F)));
 						int cy = Math.max(0, Math.min(texH - 1, (int) ((vTop + vBottom) * 0.5F)));
-						int abgr = image.getColor(cx, cy);
-						int a = (abgr >>> 24) & 0xFF;
-						int b = (abgr >>> 16) & 0xFF;
-						int g = (abgr >>> 8) & 0xFF;
-						int r = abgr & 0xFF;
-						cube.avgColor = (a << 24) | (r << 16) | (g << 8) | b;
+						cube.avgColor = image.getColorArgb(cx, cy);
 					}
 					out.add(cube);
 				}
