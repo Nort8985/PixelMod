@@ -39,7 +39,7 @@ public final class PixelModNetworking {
 
         ServerPlayNetworking.registerGlobalReceiver(PixelPayloads.ActionPayload.ID, (payload, context) -> {
             ServerPlayerEntity player = context.player();
-            context.player().getServer().execute(() -> {
+            server(player).execute(() -> {
                 KeyActions action = KeyActions.byId(payload.actionId());
                 if (action == null) {
                     return;
@@ -50,8 +50,8 @@ public final class PixelModNetworking {
 
         ServerPlayNetworking.registerGlobalReceiver(PixelPayloads.MobCopyPayload.ID, (payload, context) -> {
             ServerPlayerEntity player = context.player();
-            player.getServer().execute(() -> {
-                Entity target = player.getServerWorld().getEntityById(payload.entityId());
+            server(player).execute(() -> {
+                Entity target = player.getEntityWorld().getEntityById(payload.entityId());
                 if (target == null) {
                     return;
                 }
@@ -67,9 +67,14 @@ public final class PixelModNetworking {
         });
     }
 
+    /** The server of a player, read from the world (there is no {@code getServer()} on players). */
+    private static MinecraftServer server(ServerPlayerEntity player) {
+        return player.getEntityWorld().getServer();
+    }
+
     /** Sends the authoritative state of {@code player} to everybody (including the player). */
     public static void broadcast(ServerPlayerEntity player) {
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = server(player);
         if (server == null) {
             return;
         }
@@ -102,7 +107,7 @@ public final class PixelModNetworking {
 
     /** Sends the state of every player to a freshly joined player. */
     public static void syncAll(ServerPlayerEntity target) {
-        MinecraftServer server = target.getServer();
+        MinecraftServer server = server(target);
         if (server == null) {
             return;
         }
@@ -121,7 +126,7 @@ public final class PixelModNetworking {
     /** Server -> client: play a transient effect. */
     public static void sendEffect(ServerPlayerEntity player, int effect, float strength) {
         PixelPayloads.EffectPayload payload = new PixelPayloads.EffectPayload(player.getId(), effect, strength);
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = server(player);
         if (server == null) {
             return;
         }

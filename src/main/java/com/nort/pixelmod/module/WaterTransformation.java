@@ -31,7 +31,7 @@ public final class WaterTransformation {
         if (pixels.getFormType() != PixelForm.PUDDLE) {
             return;
         }
-        ServerWorld world = player.getServerWorld();
+        ServerWorld world = player.getEntityWorld();
         float progress = Math.min(1.0F, pixels.getFormTicks() / (float) SPREAD_TICKS);
         float radius = 0.4F + (MAX_RADIUS - 0.4F) * progress;
 

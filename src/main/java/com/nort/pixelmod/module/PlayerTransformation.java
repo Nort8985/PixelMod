@@ -229,7 +229,7 @@ public final class PlayerTransformation {
         if (form == PixelForm.PUDDLE || form == PixelForm.BOAT) {
             player.fallDistance = 0.0D;
         }
-        ServerWorld world = player.getServerWorld();
+        ServerWorld world = player.getEntityWorld();
         world.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.BLOCK_AMETHYST_BLOCK_BREAK, SoundCategory.PLAYERS, 0.6F, 1.6F);
     }
@@ -301,14 +301,14 @@ public final class PlayerTransformation {
             float strength = (float) Math.min(4.0D, fallDistance / 4.0D);
             pixels.setBurst(player.getX(), player.getY(), player.getZ(), strength, 16);
             pixels.setDissolveTicks(DISSOLVE_TICKS);
-            player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+            player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
                     SoundEvents.ENTITY_SHULKER_BULLET_HIT, SoundCategory.PLAYERS, 1.0F, 0.7F);
             PixelModNetworking.broadcast(player);
         }
         if (fallDistance > MAX_FALL_DAMAGE_DISTANCE) {
             // Above the threshold the swarm still takes reduced damage: it is not invulnerable.
             float excess = (float) (fallDistance - MAX_FALL_DAMAGE_DISTANCE);
-            player.damage(player.getServerWorld().getDamageSources().fall(), excess * 0.5F);
+            player.damage(player.getEntityWorld(), player.getEntityWorld().getDamageSources().fall(), excess * 0.5F);
         }
     }
 

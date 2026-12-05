@@ -62,7 +62,7 @@ public final class TeleportSystem {
         if (form == PixelForm.PUDDLE || form == PixelForm.BOAT) {
             return false;
         }
-        ServerWorld world = player.getServerWorld();
+        ServerWorld world = player.getEntityWorld();
         Optional<Target> target = findTarget(world, player);
         if (target.isEmpty()) {
             return false;

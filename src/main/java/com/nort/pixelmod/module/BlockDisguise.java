@@ -31,9 +31,9 @@ public final class BlockDisguise {
         if (state == null) {
             return;
         }
-        player.getServerWorld().spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK, state),
+        player.getEntityWorld().spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK, state),
                 player.getX(), player.getY() + 0.9D, player.getZ(), 48, 0.5D, 0.8D, 0.5D, 0.05D);
-        player.getServerWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
+        player.getEntityWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
                 state.getSoundGroup().getPlaceSound(), SoundCategory.PLAYERS, 0.8F, 1.0F);
     }
 }

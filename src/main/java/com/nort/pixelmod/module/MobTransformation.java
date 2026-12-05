@@ -38,7 +38,7 @@ public final class MobTransformation {
         if (entity instanceof EnderDragonEntity || entity instanceof WitherEntity) {
             return false; // explicitly excluded by the design
         }
-        return entity.getType() != EntityType.UNKNOWN;
+        return Registries.ENTITY_TYPE.getId(entity.getType()) != null;
     }
 
     /** Builds the form data for a mob, or null when the mob can't be represented. */
@@ -112,7 +112,7 @@ public final class MobTransformation {
         }
         Entity entity;
         try {
-            entity = type.create(world);
+            entity = type.create(world, net.minecraft.entity.SpawnReason.MOB_SUMMONED);
         } catch (Throwable ignored) {
             return null;
         }
