@@ -33,7 +33,7 @@ public abstract class BatchingRenderCommandQueueMixin {
                                               ModelCommandRenderer.CrumblingOverlayCommand crumbling,
                                               CallbackInfo ci) {
         if (VoxelPlayerRenderer.replaceModel((RenderCommandQueue) this, model, state, matrices,
-                light, overlay, renderLayer)) {
+                light, overlay, tintedColor, renderLayer)) {
             ci.cancel();
         }
     }

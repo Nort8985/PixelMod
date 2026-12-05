@@ -50,7 +50,7 @@ public final class VoxelPlayerRenderer {
      */
     public static boolean replaceModel(RenderCommandQueue queue, Model<?> model, Object state,
                                        MatrixStack matrices, int light, int overlay,
-                                       RenderLayer layer) {
+                                       int tintedColor, RenderLayer layer) {
         if (!(state instanceof PlayerEntityRenderState player)) {
             return false;
         }
@@ -74,7 +74,7 @@ public final class VoxelPlayerRenderer {
         PixelForm form = pixels.getFormType();
         VoxelModelCache.posed(player, voxel);
         VoxelRenderer.submit(queue, matrices, voxel, VoxelModelCache.posedMatrices(),
-                scaleFor(form), alphaFor(pixels), explodeFor(pixels), light, overlay);
+                scaleFor(form), alphaFor(pixels), explodeFor(pixels), light, overlay, tintedColor);
         return true;
     }
 

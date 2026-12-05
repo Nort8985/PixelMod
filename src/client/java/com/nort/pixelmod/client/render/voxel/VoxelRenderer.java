@@ -42,10 +42,11 @@ public final class VoxelRenderer {
      * @param explode   0..1 shatter amount
      * @param light     packed light
      * @param overlay   packed overlay
+     * @param tint      vanilla mix colour ({@code -1} when untinted); drives the red hurt flash
      */
     public static void submit(RenderCommandQueue queue, MatrixStack matrices, VoxelModel model,
                               PartMatrices posed, float scale, float alpha, float explode,
-                              int light, int overlay) {
+                              int light, int overlay, int tint) {
         if (model.isEmpty() || alpha <= 0.002F || posed.isEmpty()) {
             return;
         }
@@ -58,11 +59,11 @@ public final class VoxelRenderer {
             }
             int passIndex = pass;
             queue.submitCustom(matrices, layer.layer(), (entry, buffer) ->
-                    emit(entry, buffer, groups, posed, passIndex, scale, alpha, explode, light, overlay));
+                    emit(entry, buffer, groups, posed, passIndex, scale, alpha, explode, light, overlay, tint));
             if (layer.glint()) {
                 queue.submitCustom(matrices, net.minecraft.client.render.RenderLayers.armorEntityGlint(),
                         (entry, buffer) -> emit(entry, buffer, groups, posed, passIndex,
-                                scale, alpha * 0.7F, explode, light, overlay));
+                                scale, alpha * 0.7F, explode, light, overlay, tint));
             }
         }
     }
@@ -116,7 +117,7 @@ public final class VoxelRenderer {
 
     private static void emit(MatrixStack.Entry entry, VertexConsumer buffer, List<VoxelModel.Group> groups,
                              PartMatrices posed, int pass, float scale, float alpha, float explode,
-                             int light, int overlay) {
+                             int light, int overlay, int tint) {
         Matrix4f base = new Matrix4f(entry.getPositionMatrix());
         Matrix4f position = new Matrix4f();
         Vector3f tmp = new Vector3f();
@@ -145,7 +146,7 @@ public final class VoxelRenderer {
                     cy += dy / len * push;
                     cz += dz / len * push;
                 }
-                int color = withAlpha(voxel.color(), alphaByte);
+                int color = withAlpha(multiply(voxel.color(), tint), alphaByte);
                 long key = VoxelModelBuilder.key(voxel.x(), voxel.y(), voxel.z());
                 for (int face = 0; face < 6; face++) {
                     if (group.occupied(VoxelModelBuilder.offsetKey(key, NX[face], NY[face], NZ[face]))) {
@@ -188,6 +189,18 @@ public final class VoxelRenderer {
                                int light, int overlay, float nx, float ny, float nz) {
         position.transformPosition(x, y, z, tmp);
         buffer.vertex(tmp.x, tmp.y, tmp.z, color, u, v, overlay, light, nx, ny, nz);
+    }
+
+    /** Applies vanilla's mix colour (hurt flash, translucency) to a voxel colour. */
+    private static int multiply(int color, int tint) {
+        if (tint == -1 || tint == 0xFFFFFFFF) {
+            return color;
+        }
+        int a = (color >>> 24) & 0xFF;
+        int r = ((color >>> 16) & 0xFF) * ((tint >>> 16) & 0xFF) / 255;
+        int g = ((color >>> 8) & 0xFF) * ((tint >>> 8) & 0xFF) / 255;
+        int b = (color & 0xFF) * (tint & 0xFF) / 255;
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 
     private static int withAlpha(int color, int alphaByte) {
