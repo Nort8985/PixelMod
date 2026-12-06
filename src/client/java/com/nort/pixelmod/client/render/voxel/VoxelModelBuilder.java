@@ -35,10 +35,22 @@ public final class VoxelModelBuilder {
         AbstractTexture texture;
         try {
             texture = MinecraftClient.getInstance().getTextureManager().getTexture(id);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            // A missing texture is recoverable (it may load a moment later), but it must be
+            // visible in the log: silently returning null here hid the whole renderer.
+            com.nort.pixelmod.PixelMod.LOGGER.warn("[PixelMod] texture {} unavailable: {}", id, t.toString());
             return null;
         }
-        return texture instanceof NativeImageBackedTexture backed ? backed.getImage() : null;
+        if (!(texture instanceof NativeImageBackedTexture backed)) {
+            com.nort.pixelmod.PixelMod.LOGGER.warn("[PixelMod] texture {} is {} not a NativeImageBackedTexture, cannot voxelise",
+                    id, texture == null ? "null" : texture.getClass().getName());
+            return null;
+        }
+        NativeImage image = backed.getImage();
+        if (image == null) {
+            com.nort.pixelmod.PixelMod.LOGGER.warn("[PixelMod] texture {} has no CPU image (released?)", id);
+        }
+        return image;
     }
 
     /**

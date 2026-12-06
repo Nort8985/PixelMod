@@ -38,6 +38,7 @@ public final class VoxelModelCache {
     private static BipedEntityModel<PlayerEntityRenderState>[] armorModels;
     private static VoxelRenderer.PartMatrices lastPosed = new VoxelRenderer.PartMatrices();
     private static int frames;
+    private static int misses;
 
     private VoxelModelCache() {
     }
@@ -83,8 +84,15 @@ public final class VoxelModelCache {
         }
         VoxelModel built = build(appearance);
         if (built == null) {
+            misses++;
+            if (misses == 1 || misses % 200 == 0) {
+                com.nort.pixelmod.PixelMod.LOGGER.warn(
+                        "[PixelMod] could not voxelise player {} (skin {}): {} misses so far",
+                        state.id, appearance.skin(), misses);
+            }
             return null;
         }
+        misses = 0;
         if (entry == null) {
             entry = new Entry();
             CACHE.put(state.id, entry);
